@@ -1,0 +1,12 @@
+{
+  "bug": "BUG-182",
+  "why": "A filter's region doesn't resize the element.",
+  "scenarios": [
+    "import-export/import/open/svg-clip-mask-filter.svg",
+    "import-export/import/open/svg-clip-mask-filter.svg.render",
+    "io-import-svg/clip-mask-filter-svg",
+    "io-import-svg/filters-svg",
+    "io-import-svg/roundtrip-effects-plain-svg"
+  ],
+  "pending": []
+}

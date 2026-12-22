@@ -1,0 +1,20 @@
+{
+  "bug": "BUG-180",
+  "why": "A group's opacity applies to the group only, and opening a file keeps a group that has one. The old app gave it to every child as well and then dropped the outermost group.",
+  "scenarios": [
+    "import-export/import/drop/svg-structure.svg",
+    "import-export/import/drop/svg-structure.svg.doc",
+    "import-export/import/open/svg-single-group.svg",
+    "import-export/import/open/svg-single-group.svg.render",
+    "import-export/import/open/svg-structure.svg",
+    "import-export/import/open/svg-structure.svg.render",
+    "io-import-svg/roundtrip-shapes-plain-svg",
+    "io-import-svg/single-group-svg",
+    "io-import-svg/single-group-svg-into-group",
+    "io-import-svg/structure-svg",
+    "io-import-svg/structure-svg-into-group",
+    "io-import-svg/styles-svg",
+    "io-import-svg/use-symbol-svg"
+  ],
+  "pending": []
+}

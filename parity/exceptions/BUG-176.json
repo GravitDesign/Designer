@@ -1,0 +1,6 @@
+{
+  "bug": "BUG-176",
+  "why": "A path segment right after a close starts a new sub-path at the start of the closed one. The old app put H and V at an undefined position and dropped the other segments.",
+  "scenarios": ["io-import-svg/paths-svg"],
+  "pending": []
+}

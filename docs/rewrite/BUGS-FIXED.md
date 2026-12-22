@@ -3667,3 +3667,225 @@ Old code: chunk.vendor.js, the scene widget's _finishPaint (lines
   on as for any other paint.
 - Test: none.
 - Parity exceptions: none.
+
+## BUG-175 Compact path data is misread
+
+Old code: chunk.vendor.js module 1391, normalizePathData.
+
+- Reproduce: import `<path d="M50 50a2.5 2.5 0 01-.8 1.9z"/>`, the way
+  SVGO and most design tools write arcs.
+- Old: regular expressions split the two arc flags from each other and from
+  the next number only for the first arc after an A, and only when both radii
+  and the rotation were whole numbers. All later numbers of the path shifted,
+  so letters and round shapes lost pieces or vanished. An arc with a radius of
+  0 was skipped.
+- New: pathTokens reads the data by SVG's grammar, up to the first mistake.
+  An arc without a radius is a line to its end point.
+- Test: src/io/import/svg/svg-parser.test.ts, "pathTokens" and "path
+  import". Fails with the old code.
+- Parity exceptions: io-import-svg/paths-svg. The .fixed files were compared
+  with Chromium's rendering of the same SVG.
+
+## BUG-176 Path segments after a close are lost
+
+Old code: chunk.vendor.js module 1391, svg.Element.path.
+
+- Reproduce: import `<path d="M20 20h40v40zl-10 5v9"/>`.
+- Old: H and V right after a Z started a sub-path at the close vertex, whose
+  position is undefined. L, C, S, Q, T and A were added without a new
+  sub-path and dropped.
+- New: every segment after a Z starts a new sub-path where the closed one
+  started.
+- Test: src/io/import/svg/svg-parser.test.ts, "starts a new sub-path where
+  the closed one started (BUG-176)". Fails with the old code.
+- Parity exceptions: io-import-svg/paths-svg. The .fixed files were compared
+  with Chromium's rendering of the same SVG.
+
+## BUG-177 Smooth curves reflect the wrong point
+
+Old code: chunk.vendor.js module 1391, svg.Element.path.
+
+- Reproduce: import `<path d="M10 50s20-40 40 0 20 40 40 0"/>`.
+- Old: whether S and T mirror the last control point depended on the command
+  before, so the second segment of one S after a line didn't connect smoothly.
+  T also mirrored the control point of a cubic curve, and S that of a
+  quadratic one.
+- New: S mirrors after a cubic segment, T after a quadratic one, also within
+  one command.
+- Test: src/io/import/svg/svg-parser.test.ts, "reflects the control point of
+  the last segment of the same kind only (BUG-177)". Fails with the old
+  code.
+- Parity exceptions: io-import-svg/paths-svg. The .fixed files were compared
+  with Chromium's rendering of the same SVG.
+
+## BUG-178 Gradient stops without a color are opaque
+
+Old code: chunk.vendor.js module 1391, svg.Element.stop.
+
+- Reproduce: import a gradient with `<stop offset="0" stop-opacity="0"/>`, a
+  usual way to write a shadow that fades out.
+- Old: without a stop-color the stop got no color at all, and the gradient
+  used opaque black instead, whatever its stop-opacity. A soft shadow over a
+  picture became a black box. currentColor did the same.
+- New: such a stop is black with its stop-opacity, currentColor is the color
+  property, and stop-opacity multiplies the alpha of the color.
+- Test: src/io/import/svg/svg-parser.test.ts, "keeps the opacity of a stop
+  without a color (BUG-178)". Fails with the old code.
+- Parity exceptions: none.
+
+## BUG-179 Imported gradients have the wrong direction, length or position
+
+Old code: chunk.vendor.js module 1391, svg.Element.linearGradient and
+radialGradient.
+
+- Reproduce: import a rectangle that isn't square with a diagonal gradient,
+  or any shape with a user space radial gradient, as Illustrator and Figma
+  write them.
+- Old: a linear gradient was turned into an angle and stop positions on the
+  page, while Gravit paints gradients in the unit square of the box. Only
+  horizontal ones and square boxes came out right; vertical ones started in
+  the middle. User space circles kept pixels where fractions belong, a
+  gradientTransform was mostly ignored, x2 had no default when another
+  coordinate was set, an href gave only the stops of the next gradient, and a
+  gradient without length gave no fill.
+- New: the gradient's own space is mapped into the unit square as a whole. A
+  circle that isn't one there gets its shape from the gradient's transform.
+  Missing attributes come from the href chain or the defaults, and a gradient
+  without length has its last color.
+- Test: src/io/import/svg/svg-parser.test.ts, "gradient import". Fails with
+  the old code.
+- Parity exceptions: import-export/import/open/svg-paint.svg,
+  io-import-svg/gradients-svg, io-import-svg/paint-svg,
+  io-import-svg/roundtrip-shapes-plain-svg. The .fixed files were compared
+  with Chromium's rendering of the same SVG.
+
+## BUG-180 The opacity of a group applies again to its children
+
+Old code: chunk.vendor.js module 1391, svg.Element.RenderedElementBase.
+
+- Reproduce: import `<g opacity=".5"><rect .../><rect .../></g>`.
+- Old: the importer looked opacity up like an inherited property, so the group
+  got 0.5 and each rectangle too. When the group was the only thing in the
+  file, File > Open put its children on the page without it (GDocument.load).
+- New: only the element with the opacity fades. The opacity of an <svg> goes
+  on its group, and opening a file keeps a group with an opacity, or with
+  effects over several children. The parts of a text are nodes of their own
+  and still take the opacity of their text.
+- Test: src/io/import/svg/svg-parser.test.ts, "opacity import (BUG-180)",
+  and src/app/document/open-import-batch.test.ts, "keeps a group that fades
+  as a whole (BUG-180)". Fails with the old code.
+- Parity exceptions: import-export/import/drop/svg-structure.svg,
+  import-export/import/drop/svg-structure.svg.doc,
+  import-export/import/open/svg-single-group.svg,
+  import-export/import/open/svg-single-group.svg.render,
+  import-export/import/open/svg-structure.svg,
+  import-export/import/open/svg-structure.svg.render,
+  io-import-svg/roundtrip-shapes-plain-svg, io-import-svg/single-group-svg,
+  io-import-svg/single-group-svg-into-group, io-import-svg/structure-svg,
+  io-import-svg/structure-svg-into-group, io-import-svg/styles-svg,
+  io-import-svg/use-symbol-svg. The .fixed files were compared with
+  Chromium's rendering of the same SVG.
+
+## BUG-181 Clip paths ignore clip-rule and cut out where their shapes overlap
+
+Old code: chunk.vendor.js module 1391, svg.Element.clipPath.
+
+- Reproduce: import a shape with a clip path of two overlapping shapes, or of
+  one path with `clip-rule="evenodd"`.
+- Old: the fill rule came from fill-rule. Several shapes were run together
+  into one path, so an overlap of shapes drawn in opposite directions became a
+  hole. clipPathUnits and the transform of the clipPath were ignored, and a
+  text in a clip path failed the whole import.
+- New: each shape follows its clip-rule, and the shapes are united. Units and
+  transform count (box units on a <g> don't yet). A text is left out. An
+  element with an empty clip path is hidden.
+- Test: src/io/import/svg/svg-parser.test.ts, "clip path import (BUG-181)".
+  Fails with the old code.
+- Parity exceptions: import-export/import/open/svg-clip-mask-filter.svg,
+  import-export/import/open/svg-clip-mask-filter.svg.render,
+  io-import-svg/clip-mask-filter-svg, io-import-svg/clips-svg. The .fixed
+  files were compared with Chromium's rendering of the same SVG.
+
+## BUG-182 A filter region resizes the element
+
+Old code: chunk.vendor.js module 1391, svg.Element.filter.
+
+- Reproduce: import a shape with a filter that has x, y, width and height, as
+  nearly every blur or shadow does (Gravit's own SVG export included).
+- Old: the element was stretched to the filter region, with percentages taken
+  from the view port, so it covered large parts of the page. A group got the
+  region as its frame, which cut its content off.
+- New: the region is ignored. Gravit's effects have none.
+- Test: src/io/import/svg/svg-parser.test.ts, "leaves the element its size,
+  whatever the filter region (BUG-182)". Fails with the old code.
+- Parity exceptions: import-export/import/open/svg-clip-mask-filter.svg,
+  import-export/import/open/svg-clip-mask-filter.svg.render,
+  io-import-svg/clip-mask-filter-svg, io-import-svg/filters-svg,
+  io-import-svg/roundtrip-effects-plain-svg. The .fixed files were compared
+  with Chromium's rendering of the same SVG.
+
+## BUG-183 Blurs and shadows ignore the scale of the SVG
+
+Old code: chunk.vendor.js module 1391, svg.Element.feGaussianBlur and
+feDropShadow.
+
+- Reproduce: import a blurred shape in a `<g transform="scale(.5)">`, or a
+  thin line with a wide blur.
+- Old: the blur radius and the shadow's offset were used as they are, whatever
+  the transforms around the element. A blur wider than the element was made
+  more than five times weaker.
+- New: radius and offset follow the element's transform.
+- Test: src/io/import/svg/svg-parser.test.ts, "scales the blur with the
+  element and doesn't cap it (BUG-183)". Fails with the old code.
+- Parity exceptions: io-import-svg/filters-svg. The .fixed files were
+  compared with Chromium's rendering of the same SVG.
+
+## BUG-184 The page of an SVG without width and height has the wrong size
+
+Old code: chunk.vendor.js module 1390 (GSVGImport).
+
+- Reproduce: open an SVG with `viewBox="50 30 200 100"` and no width and
+  height, or with only one of them.
+- Old: the origin of the viewBox was taken off its size (150 x 70), a viewBox
+  with commas gave no size, and a single width or height was ignored.
+- New: the page is 200 x 100. With one of the two set, the other follows from
+  the viewBox.
+- Test: src/io/import/svg/svg-parser.test.ts, "takes the page size from the
+  viewBox, whatever its origin (BUG-184)". Fails with the old code.
+- Parity exceptions: none.
+
+## BUG-185 A scaled viewBox is misplaced
+
+Old code: chunk.vendor.js module 1391, svg.AspectRatio.
+
+- Reproduce: import a nested `<svg>` with a viewBox, or a file whose viewBox
+  doesn't start at 0 and is scaled to its width and height.
+- Old: aligning, scaling and moving were appended to the page's transform in
+  the wrong order, so the offsets weren't scaled and nested SVGs landed far off
+  the page. Each nested <svg> also left its size behind for the percentages
+  after it.
+- New: the viewBox is moved to 0, scaled and aligned inside its parent. The
+  view port goes back to the parent's after a nested <svg>.
+- Test: src/io/import/svg/svg-parser.test.ts, "size and names", and
+  src/io/import/svg/svg-values.test.ts, "maps the viewBox into a view port
+  inside a scaled context (BUG-185)". Fails with the old code.
+- Parity exceptions: import-export/import/drop/svg-structure.svg,
+  import-export/import/drop/svg-structure.svg.doc,
+  import-export/import/open/svg-structure.svg,
+  import-export/import/open/svg-structure.svg.render,
+  io-import-svg/structure-svg, io-import-svg/structure-svg-into-group,
+  io-import-svg/viewbox-aspect-svg. The .fixed files were compared with
+  Chromium's rendering of the same SVG.
+
+## BUG-186 A see-through border with an rgb() color is opaque
+
+Old code: chunk.vendor.js module 1391, svg.Element.RenderedElementBase.
+
+- Reproduce: import `<rect stroke="rgb(1,2,3)" stroke-opacity=".5"/>`.
+- Old: the CSS color parser gives rgb() and hsl() colors without an alpha one
+  of 100. The importer capped that for fills but not for borders, so the
+  opacity became 50 (5000%).
+- New: capped for borders and gradient stops too.
+- Test: src/io/import/svg/svg-parser.test.ts, "keeps the stroke-opacity of a
+  border with an rgb() color (BUG-186)". Fails with the old code.
+- Parity exceptions: none.

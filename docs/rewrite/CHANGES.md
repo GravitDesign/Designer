@@ -195,3 +195,10 @@ Tests: scripts/brand/editor-css.test.ts (scope, look-only properties,
 the rules the restyle is made of, tokens for both themes, contrast),
 src/app/brand/brand-theme.test.ts (page shadow), and the brand scenarios
 (parity/scenarios/brand), which also fail with only editor.css blocked.
+
+## CHG-003 Imported SVG groups keep their Inkscape layer names
+
+Inkscape stores the name its layers panel shows in `inkscape:label` and
+gives the group an id of its own. A group imported from an SVG is named by
+that label when it has one, else by its id as before
+(src/io/import/svg/svg-parser.ts, SvgG).

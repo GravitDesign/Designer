@@ -1,0 +1,6 @@
+{
+  "bug": "BUG-177",
+  "why": "S mirrors the control point of a cubic segment and T that of a quadratic one, also between repeated segments of one command. The old app looked at the previous command only and mixed the two.",
+  "scenarios": ["io-import-svg/paths-svg"],
+  "pending": []
+}

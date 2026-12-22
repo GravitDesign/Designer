@@ -1,0 +1,90 @@
+{
+ "@": "scene",
+ "@id": "id1",
+ "$": [
+  {
+   "@": "page",
+   "@id": "id2",
+   "$": [
+    {
+     "@": "group",
+     "@id": "id3",
+     "$": [
+      {
+       "@": "group",
+       "@id": "id4",
+       "$": [
+        {
+         "@": "rectangle",
+         "@id": "id5",
+         "uf": true,
+         "ct": "R",
+         "sl": 0,
+         "reftxt": null,
+         "refanchors": [],
+         "trf": [
+          40,
+          0,
+          0,
+          40,
+          50,
+          50
+         ],
+         "_layers": {
+          "@": "paintLayers",
+          "@id": "id6",
+          "$": [
+           {
+            "@": "fillPaintLayer",
+            "@id": "id7",
+            "_pt": "C#[204,0,0]"
+           },
+           {
+            "@": "borderPaintLayer",
+            "@id": "id8",
+            "_blc": "butt",
+            "_bml": 4
+           }
+          ],
+          "&": "id9"
+         },
+         "_effId": "id10"
+        }
+       ],
+       "_effId": "id11"
+      }
+     ],
+     "_stop": 0.5,
+     "_effId": "id12"
+    },
+    {
+     "@": "annlst",
+     "@id": "id13",
+     "pgid": "id2",
+     "aid": "id13"
+    }
+   ],
+   "#": "id14",
+   "w": 200,
+   "h": 100,
+   "off": [],
+   "bck": "C#[255,255,255]",
+   "bop": 0,
+   "name": "Page 1"
+  }
+ ],
+ "lmd": "<time>",
+ "__ids": [
+  "id15",
+  "id16",
+  "id17",
+  "id18",
+  "id19"
+ ],
+ "dictionary": {
+  "entries": []
+ },
+ "symbolDictionary": {
+  "entries": []
+ }
+}

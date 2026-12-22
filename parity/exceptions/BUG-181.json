@@ -1,0 +1,11 @@
+{
+  "bug": "BUG-181",
+  "why": "Clip path shapes are filled by clip-rule and united, and clipPathUnits and the clip path's own transform count. The old app read fill-rule and ran all outlines together.",
+  "scenarios": [
+    "import-export/import/open/svg-clip-mask-filter.svg",
+    "import-export/import/open/svg-clip-mask-filter.svg.render",
+    "io-import-svg/clip-mask-filter-svg",
+    "io-import-svg/clips-svg"
+  ],
+  "pending": []
+}

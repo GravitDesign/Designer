@@ -1,18 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Vertex } from "../../../engine/geometry/vertex.ts";
+import { Point } from "../../../engine/math/point.ts";
 import type { Transform } from "../../../engine/math/transform.ts";
 import { Ellipse } from "../../../engine/scene/ellipse.ts";
+import type { LinearGradient } from "../../../engine/style/linear-gradient.ts";
 import { Pattern } from "../../../engine/style/pattern.ts";
+import type { RadialGradient } from "../../../engine/style/radial-gradient.ts";
 import { Group } from "../../../engine/scene/group.ts";
 import { Image } from "../../../engine/scene/image.ts";
 import { Node } from "../../../engine/scene/node.ts";
 import { Path } from "../../../engine/scene/path.ts";
 import { Rectangle } from "../../../engine/scene/rectangle.ts";
 import { FontManager } from "../../../engine/text/fonts/font-manager.ts";
+import { SvgUtil } from "../../export/svg/svg-util.ts";
 import recorded from "./__fixtures__/svg-values.recorded.json" with { type: "json" };
 import { SVGImport, type SvgImportInfo } from "./svg-import.ts";
 import type { SvgTspan } from "./svg-parser.ts";
 import {
-  normalizePathData,
+  pathTokens,
   SvgFontFace,
   SvgMissing,
   SvgParser,
@@ -82,11 +87,300 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("normalizePathData", () => {
+describe("pathTokens", () => {
   it("splits path data into the old tokenizer's tokens (recorded from the old app)", () => {
     recorded.inputs.PATHS.forEach((d, i) => {
-      expect(normalizePathData(d).split(" "), d).toEqual(recorded.outputs.paths[i]);
+      // Empty data gave one empty token.
+      const old = (recorded.outputs.paths[i] as string[]).filter((token) => token);
+      expect(pathTokens(d), d).toEqual(old);
     });
+  });
+
+  it("splits arc flags in every segment and with any radius (BUG-175)", () => {
+    expect(pathTokens("a2.5 2.5 0 01-.8 1.9.5.5 0 116 1")).toEqual(
+      "a 2.5 2.5 0 0 1 -.8 1.9 .5 .5 0 1 1 6 1".split(" "),
+    );
+    expect(pathTokens("M1e-2-3E1")).toEqual(["M", "1e-2", "-3E1"]);
+  });
+
+  it("reads path data up to its first mistake (BUG-175)", () => {
+    expect(pathTokens("M1 2L3 4 5zM6 7")).toEqual(["M", "1", "2", "L", "3", "4"]);
+    expect(pathTokens("M1 2L3 4#L5 6")).toEqual(["M", "1", "2", "L", "3", "4"]);
+  });
+});
+
+/** The first imported node, from the content of an <svg>. */
+async function importContent(content: SvgDomNode[], attrs: Record<string, string> = {}) {
+  const result = await importTree(el("svg", { width: "200", height: "100", ...attrs }, content));
+  expect(result.error).toBeNull();
+  await Promise.resolve();
+  return result.node as unknown as ImportNode;
+}
+
+/** The commands and rounded coordinates of a node's outline. */
+function outline(node: ImportNode): string {
+  const vertex = new Vertex();
+  const out: string[] = [];
+  for (node.rewindVertices(0); node.readVertex(vertex);) {
+    const command = Object.entries(Vertex.Command).find(([, c]) => c === vertex.command)?.[0];
+    out.push(
+      vertex.command === Vertex.Command.Close
+        ? "Close"
+        : `${command} ${+vertex.x.toFixed(3)} ${+vertex.y.toFixed(3)}`,
+    );
+  }
+  return out.join(", ");
+}
+
+describe("path import", () => {
+  const importPath = (d: string) => importContent([el("path", { d })]);
+
+  it("starts a new sub-path where the closed one started (BUG-176)", async () => {
+    expect(outline(await importPath("M20 20h40v40zl-10 5v9"))).toBe(
+      outline(await importPath("M20 20h40v40zM20 20l-10 5v9")),
+    );
+  });
+
+  it("reflects the control point of the last segment of the same kind only (BUG-177)", async () => {
+    expect(outline(await importPath("M0 0s1 5 4 0 1 5 4 0"))).toBe(
+      outline(await importPath("M0 0C0 0 1 5 4 0C7 -5 5 5 8 0")),
+    );
+    expect(outline(await importPath("M0 0C0 0 1 5 4 0T8 0"))).toBe(
+      outline(await importPath("M0 0C0 0 1 5 4 0Q4 0 8 0")),
+    );
+  });
+
+  it("draws an arc without a radius as a line (BUG-175)", async () => {
+    expect(outline(await importPath("M0 0a0 5 0 0 1 9 9L0 9"))).toBe(
+      outline(await importPath("M0 0L9 9L0 9")),
+    );
+  });
+});
+
+describe("opacity import (BUG-180)", () => {
+  const rect = (attrs: Record<string, string> = {}) =>
+    el("rect", { width: "10", height: "10", ...attrs });
+
+  it("gives a group's opacity to the group only", async () => {
+    const group = await importContent([el("g", { opacity: ".5" }, [rect(), rect()])]);
+    expect(group.getProperty("_stop")).toBe(0.5);
+    expect(group.getChildren().map((c) => c.getProperty("_stop"))).toEqual([1, 1]);
+  });
+
+  it("keeps the root's opacity on a group, also around a single shape", async () => {
+    const group = await importContent([rect({ opacity: ".8" })], { opacity: ".5" });
+    expect(group).toBeInstanceOf(Group);
+    expect(group.getProperty("_stop")).toBe(0.5);
+    expect(group.getFirstChild()?.getProperty("_stop")).toBe(0.8);
+  });
+});
+
+it("keeps the stroke-opacity of a border with an rgb() color (BUG-186)", async () => {
+  const rect = await importContent([
+    el("rect", { width: "9", height: "9", stroke: "rgb(1,2,3)", "stroke-opacity": ".5" }),
+  ]);
+  const layers = rect.getPaintLayers()?.getChildren() ?? [];
+  expect(layers[1]?.getProperty("_op")).toBe(0.5);
+});
+
+describe("gradient import", () => {
+  const stops = (...list: Record<string, string>[]) => list.map((attrs) => el("stop", attrs));
+  const redToBlue = stops({ "stop-color": "red" }, { offset: "1", "stop-color": "blue" });
+  /** The gradient a 100 x 50 rect at 10, 20 is filled with. */
+  async function fill(...gradients: SvgDomNode[]) {
+    const rect = await importContent([
+      el("defs", {}, gradients),
+      el("rect", { x: "10", y: "20", width: "100", height: "50", fill: "url(#a)" }),
+    ]);
+    return rect.getPaintLayers()?.getFillLayers()[0]?.getProperty("_pt") as LinearGradient &
+      RadialGradient;
+  }
+  /** How far along the gradient a point of the page is, 0 to 1. */
+  const colorAt = (g: LinearGradient, x: number, y: number) => {
+    const u = [(x - 10) / 100 - g._fx, (y - 20) / 50 - g._fy] as const;
+    return (u[0] * Math.cos(g.getAngle()) + u[1] * Math.sin(g.getAngle())) / g.getScale();
+  };
+
+  it("keeps the opacity of a stop without a color (BUG-178)", async () => {
+    const gradient = await fill(
+      el(
+        "linearGradient",
+        { id: "a" },
+        stops(
+          { "stop-opacity": "0" },
+          { offset: "1", "stop-color": "rgb(1,2,3)", "stop-opacity": ".5" },
+        ),
+      ),
+    );
+    expect(gradient.getStops().map((s) => [s.position, s.opacity])).toEqual([
+      [0, 0],
+      [1, 0.5],
+    ]);
+  });
+
+  it("runs box gradients from corner to corner on any box (BUG-179)", async () => {
+    const gradient = await fill(el("linearGradient", { id: "a", y2: "1" }, redToBlue));
+    expect(colorAt(gradient, 10, 20)).toBeCloseTo(0);
+    expect(colorAt(gradient, 110, 70)).toBeCloseTo(1);
+    // The other two corners are both half way.
+    expect(colorAt(gradient, 110, 20)).toBeCloseTo(0.5);
+    expect(colorAt(gradient, 10, 70)).toBeCloseTo(0.5);
+  });
+
+  it("maps user space gradients with their transform, at right angles to their line (BUG-179)", async () => {
+    const gradient = await fill(
+      el(
+        "linearGradient",
+        {
+          id: "a",
+          gradientUnits: "userSpaceOnUse",
+          x1: "0",
+          y1: "0",
+          x2: "30",
+          y2: "40",
+          gradientTransform: "translate(10 20)",
+        },
+        redToBlue,
+      ),
+    );
+    expect(colorAt(gradient, 10, 20)).toBeCloseTo(0);
+    expect(colorAt(gradient, 40, 60)).toBeCloseTo(1);
+    expect(colorAt(gradient, 50, -10)).toBeCloseTo(0);
+  });
+
+  it("takes stops and missing attributes from the gradients an href names (BUG-179)", async () => {
+    const gradient = await fill(
+      el("linearGradient", { id: "a", "xlink:href": "#b" }),
+      el("linearGradient", { id: "b", "xlink:href": "#c", x2: "0", y2: "1" }),
+      el("linearGradient", { id: "c", "xlink:href": "#a" }, redToBlue),
+    );
+    expect(gradient.getStops()).toHaveLength(2);
+    expect(colorAt(gradient, 99, 70)).toBeCloseTo(1);
+  });
+
+  it("fills with the last color when the gradient has no length (BUG-179)", async () => {
+    const color = await fill(el("linearGradient", { id: "a", x2: "0" }, redToBlue));
+    expect(Pattern.serialize(color)).toBe("C#[0,0,255]");
+  });
+
+  it("puts a user space circle where it is and keeps it round (BUG-179)", async () => {
+    const gradient = await fill(
+      el(
+        "radialGradient",
+        { id: "a", gradientUnits: "userSpaceOnUse", cx: "60", cy: "45", r: "20" },
+        redToBlue,
+      ),
+    );
+    expect([gradient._cx, gradient._cy]).toEqual([0.5, 0.5]);
+    const edge = (angle: number) => {
+      const point = new Point(
+        gradient._cx + gradient.getScale() * Math.cos(angle),
+        gradient._cy + gradient.getScale() * Math.sin(angle),
+      );
+      const unit = gradient.getTransform()?.mapPoint(point) ?? point;
+      return Math.hypot((unit.getX() - 0.5) * 100, (unit.getY() - 0.5) * 50);
+    };
+    for (const angle of [0, 1, Math.PI / 2]) expect(edge(angle)).toBeCloseTo(20);
+  });
+});
+
+describe("clip path import (BUG-181)", () => {
+  const clip = (shapes: SvgDomNode[], attrs: Record<string, string> = {}) =>
+    importContent([
+      el("clipPath", { id: "a", ...attrs }, shapes),
+      el("rect", { width: "100", height: "50", "clip-path": "url(#a)" }),
+    ]);
+  it("fills the clip path by clip-rule, not fill-rule", async () => {
+    const d = "M0 0h30v30h-30zM10 10h10v10h-10z";
+    const evenOdd = await clip([el("path", { d, "clip-rule": "evenodd" })]);
+    expect(evenOdd.getProperty("evenodd")).toBe(true);
+    const inherited = await clip([el("path", { d })], { "clip-rule": "evenodd" });
+    expect(inherited.getProperty("evenodd")).toBe(true);
+    const fillRule = await clip([el("path", { d, "fill-rule": "evenodd" })]);
+    expect(fillRule.getProperty("evenodd")).toBe(false);
+  });
+
+  it("covers the overlap of shapes drawn in opposite directions", async () => {
+    const node = await clip([
+      el("path", { d: "M0 0h30v30h-30z" }),
+      el("path", { d: "M20 0v30h30v-30z" }),
+    ]);
+    expect(node.getProperty("evenodd")).toBe(false);
+    const paths = node.getPaths().getChildren() as unknown as Path[];
+    expect(paths.map((path) => path.isClockWise())).toEqual([true, true]);
+  });
+
+  it("unites shapes with holes", async () => {
+    const node = await clip([
+      el("path", { d: "M0 0h30v30h-30zM10 10h10v10h-10z", "clip-rule": "evenodd" }),
+      el("path", { d: "M15 12h40v5h-40z" }),
+    ]);
+    expect(node.getGeometryBBox()?.getWidth()).toBeCloseTo(55);
+    // The bar bridges the hole: one outline around it all, one hole left on
+    // each side of the bar, by the even-odd rule.
+    expect(node.getProperty("evenodd")).toBe(true);
+    expect(node.getPaths().getChildren()).toHaveLength(2);
+  });
+
+  it("scales objectBoundingBox units to the element's box", async () => {
+    const node = await clip([el("rect", { width: ".5", height: "1" })], {
+      clipPathUnits: "objectBoundingBox",
+    });
+    expect(node.getGeometryBBox()?.getWidth()).toBeCloseTo(50);
+    expect(node.getGeometryBBox()?.getHeight()).toBeCloseTo(50);
+  });
+
+  it("imports an element clipped by a text", async () => {
+    const node = await clip([el("text", { x: "1", y: "9" }, [text("A")])]);
+    expect(node).toBeInstanceOf(Rectangle);
+  });
+});
+
+describe("filter import", () => {
+  const blurred = (attrs: Record<string, string>, transform = "scale(1)") =>
+    importContent([
+      el("filter", { id: "f", ...attrs }, [el("feGaussianBlur", { stdDeviation: "4" })]),
+      el("g", { transform }, [
+        el("rect", { x: "10", y: "10", width: "6", height: "30", filter: "url(#f)" }),
+      ]),
+    ]);
+  const radius = (node: ImportNode) =>
+    (node.getFirstChild() as ImportNode).getEffects()?.getFirstChild()?.getProperty("r") as number;
+
+  it("leaves the element its size, whatever the filter region (BUG-182)", async () => {
+    const region = { x: "-50%", y: "-50%", width: "200%", height: "200%" };
+    const box = (await blurred(region)).getFirstChild()?.getGeometryBBox();
+    expect([box?.getX(), box?.getY(), box?.getWidth(), box?.getHeight()]).toEqual([10, 10, 6, 30]);
+  });
+
+  it("scales the blur with the element and doesn't cap it (BUG-183)", async () => {
+    const plain = radius(await blurred({}));
+    expect(plain).toBeCloseTo(4 * SvgUtil.PIXEL_RATE_STDDEVIATION);
+    expect(radius(await blurred({}, "scale(.5)"))).toBeCloseTo(plain / 2);
+  });
+});
+
+describe("size and names", () => {
+  it("takes the page size from the viewBox, whatever its origin (BUG-184)", async () => {
+    const size = async (attrs: Record<string, string>) => {
+      const { info } = await importTree(
+        el("svg", attrs, [el("rect", { width: "9", height: "9" })]),
+      );
+      return [info?.width, info?.height];
+    };
+    expect(await size({ viewBox: "50 30 200 100" })).toEqual([200, 100]);
+    expect(await size({ viewBox: "-5,-5,200,100", width: "400" })).toEqual([400, 200]);
+    expect(await size({ viewBox: "0 0 200 100", height: "50" })).toEqual([100, 50]);
+  });
+
+  it("names a group by its Inkscape label", async () => {
+    const group = await importContent([
+      el("g", { id: "g1", "inkscape:label": "Gem\u00e4lde" }, [
+        el("rect", { id: "r1", width: "9", height: "9" }),
+      ]),
+    ]);
+    expect(group.getProperty("name")).toBe("Gem\u00e4lde");
+    expect(group.getFirstChild()?.getProperty("name")).toBe("r1");
   });
 });
 

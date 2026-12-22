@@ -1,0 +1,6 @@
+{
+  "bug": "BUG-178",
+  "why": "A gradient stop without a valid color is black with its stop-opacity, and currentColor counts. The old app made such stops opaque black. No recorded fixture has one.",
+  "scenarios": [],
+  "pending": []
+}

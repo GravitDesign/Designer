@@ -124,6 +124,15 @@ export class SvgBounds {
     return this._y0;
   }
 
+  equals(other: SvgBounds): boolean {
+    return (
+      this._x0 === other._x0 &&
+      this._y0 === other._y0 &&
+      this._x1 === other._x1 &&
+      this._y1 === other._y1
+    );
+  }
+
   expand(point: SvgPoint): void {
     if (point.x < this._x0) this._x0 = point.x;
     if (point.x > this._x1) this._x1 = point.x;
@@ -533,9 +542,11 @@ export class SvgTransform {
 /**
  * svg.AspectRatio: fits a viewBox (`viewWidth` x `viewHeight` at
  * `minX`, `minY`) into a `width` x `height` view port by
- * preserveAspectRatio, appending the translation and scale to the
- * context's transform. With refX and refY (markers) the alignment is
- * replaced by a shift of the scaled reference point.
+ * preserveAspectRatio, inside the context's transform. With refX and refY
+ * (markers) the alignment is replaced by a shift of the scaled reference
+ * point. The old code applied the steps outside in, so a viewBox that
+ * doesn't start at 0 or needs aligning was misplaced once it was scaled
+ * (BUGS-FIXED.md "BUG-185 A scaled viewBox is misplaced").
  */
 export function aspectRatio(
   propertyContext: PropertyContext,
@@ -565,10 +576,15 @@ export function aspectRatio(
     viewWidth *= scaleMax;
     viewHeight *= scaleMax;
   }
+  // From the viewBox to the view port: its origin to 0, scaled, then aligned.
+  let fit = new Transform().translated(-(minX ?? 0), -(minY ?? 0));
+  if ("none" == align) fit = fit.scaled(scaleX, scaleY);
+  else if ("meet" == meetOrSlice) fit = fit.scaled(scaleMin, scaleMin);
+  else if ("slice" == meetOrSlice) fit = fit.scaled(scaleMax, scaleMax);
   const refXProperty = new SvgProperty(propertyContext, "refX", refX as PropertyValue);
   const refYProperty = new SvgProperty(propertyContext, "refY", refY as PropertyValue);
   if (refXProperty.hasValue() && refYProperty.hasValue()) {
-    context.transform = context.transform.translated(
+    fit = fit.translated(
       -scaleMin * refXProperty.toPixels("x"),
       -scaleMin * refYProperty.toPixels("y"),
     );
@@ -579,24 +595,10 @@ export function aspectRatio(
     const fitsY =
       ("meet" == meetOrSlice && scaleMin == scaleX) ||
       ("slice" == meetOrSlice && scaleMax == scaleX);
-    if (align.match(/^xMid/) && fitsX) {
-      context.transform = context.transform.translated(width / 2 - viewWidth / 2, 0);
-    }
-    if (align.match(/YMid$/) && fitsY) {
-      context.transform = context.transform.translated(0, height / 2 - viewHeight / 2);
-    }
-    if (align.match(/^xMax/) && fitsX) {
-      context.transform = context.transform.translated(width - viewWidth, 0);
-    }
-    if (align.match(/YMax$/) && fitsY) {
-      context.transform = context.transform.translated(0, height - viewHeight);
-    }
+    if (align.match(/^xMid/) && fitsX) fit = fit.translated(width / 2 - viewWidth / 2, 0);
+    if (align.match(/YMid$/) && fitsY) fit = fit.translated(0, height / 2 - viewHeight / 2);
+    if (align.match(/^xMax/) && fitsX) fit = fit.translated(width - viewWidth, 0);
+    if (align.match(/YMax$/) && fitsY) fit = fit.translated(0, height - viewHeight);
   }
-  if ("none" == align) context.transform = context.transform.scaled(scaleX, scaleY);
-  else if ("meet" == meetOrSlice) context.transform = context.transform.scaled(scaleMin, scaleMin);
-  else if ("slice" == meetOrSlice) context.transform = context.transform.scaled(scaleMax, scaleMax);
-  context.transform = context.transform.translated(
-    null == minX ? 0 : -minX,
-    null == minY ? 0 : -minY,
-  );
+  context.transform = fit.multiplied(context.transform);
 }

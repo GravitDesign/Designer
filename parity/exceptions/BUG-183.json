@@ -1,0 +1,6 @@
+{
+  "bug": "BUG-183",
+  "why": "Blurs and shadows scale with the element's transform, and a blur wider than its element isn't weakened.",
+  "scenarios": ["io-import-svg/filters-svg"],
+  "pending": []
+}
