@@ -72,6 +72,8 @@ describe("SvgTransform", () => {
 describe("aspectRatio", () => {
   it("fits view boxes like the old importer (outputs recorded from the old app)", () => {
     (recorded.inputs.ASPECTS as unknown[][]).forEach((a, i) => {
+      // Offsets ignored the scales around them (BUG-185); without any the
+      // old matrix still holds.
       const scene: SceneContext = { transform: new Transform(2, 0, 0, 2, 1, 1) };
       aspectRatio(
         context(),
@@ -86,8 +88,37 @@ describe("aspectRatio", () => {
         (a[7] ?? "") as PropertyValue,
         (a[8] ?? "") as PropertyValue,
       );
-      expect(scene.transform.getMatrix(), JSON.stringify(a)).toEqual(recorded.outputs.aspects[i]);
+      const old = recorded.outputs.aspects[i] as number[];
+      const matrix = scene.transform.getMatrix();
+      expect(matrix.slice(0, 4), JSON.stringify(a)).toEqual(old.slice(0, 4));
+      if (1 === old[4] && 1 === old[5]) expect(matrix, JSON.stringify(a)).toEqual(old);
     });
+  });
+
+  it("maps the viewBox into a view port inside a scaled context (BUG-185)", () => {
+    const fit = (align: string) => {
+      const scene: SceneContext = { transform: new Transform(2, 0, 0, 2, 1, 1) };
+      // viewBox="10 20 50 50" in a 300 x 100 view port.
+      aspectRatio(context(), scene, align, 300, 50, 100, 50, 10, 20, "", "");
+      const corner = (x: number, y: number) => {
+        const point = scene.transform.mapPoint(new Point(x, y));
+        return [point.getX(), point.getY()];
+      };
+      return [corner(10, 20), corner(60, 70)];
+    };
+    // 100 x 100 in the middle, at the left and stretched, then doubled and moved by 1.
+    expect(fit("")).toEqual([
+      [201, 1],
+      [401, 201],
+    ]);
+    expect(fit("xMinYMin")).toEqual([
+      [1, 1],
+      [201, 201],
+    ]);
+    expect(fit("none")).toEqual([
+      [1, 1],
+      [601, 201],
+    ]);
   });
 });
 

@@ -1,0 +1,11 @@
+{
+  "bug": "BUG-179",
+  "why": "Linear and radial gradients are mapped exactly into the box Gravit paints them in, with their units, gradientTransform and href chain. The old app approximated them, so most came out with a wrong direction, length or position.",
+  "scenarios": [
+    "import-export/import/open/svg-paint.svg",
+    "io-import-svg/gradients-svg",
+    "io-import-svg/paint-svg",
+    "io-import-svg/roundtrip-shapes-plain-svg"
+  ],
+  "pending": []
+}

@@ -1,0 +1,6 @@
+{
+  "bug": "BUG-175",
+  "why": "Path data is split by SVG's grammar and counts up to its first mistake: arc flags may touch in every segment and with any radii. An arc without a radius is a line. The old regular expressions only split the flags of the first arc after an A, with whole radii.",
+  "scenarios": ["io-import-svg/paths-svg"],
+  "pending": []
+}

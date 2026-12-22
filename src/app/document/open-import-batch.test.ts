@@ -175,7 +175,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function open(name: string, extension: string): Scene | null {
+function open(name: string, extension: string, group = shapes()): Scene | null {
   let opened: Scene | null = null;
   const context: OpenImportContext = {
     document: {},
@@ -188,7 +188,7 @@ function open(name: string, extension: string): Scene | null {
     postProcessFonts: () => {},
     initCancelHandler: () => {},
   };
-  importer.group = shapes();
+  importer.group = group;
   openImportedFile(context, new NamedItem(name), extension, new Uint8Array(4), {
     progress: null,
   });
@@ -232,5 +232,16 @@ describe("opening an SVG file with many shapes at the top", () => {
     const calculate = vi.spyOn(Page.prototype, "_calculatePaintBBox");
     open("shapes.svg", "SVG");
     expect(calculate.mock.calls.length).toBeLessThan(10);
+  });
+
+  it("keeps a group that fades as a whole (BUG-180)", () => {
+    const faded = shapes();
+    faded.setProperty("_stop", 0.5);
+    const opened = open("shapes.svg", "SVG", faded) as unknown as Scene;
+    const onPage = (opened.getActivePage() as Page)
+      .getChildren()
+      .filter((child) => child instanceof Group || child instanceof Rectangle);
+    expect(onPage).toEqual([faded]);
+    expect(faded.getChildren()).toHaveLength(COUNT);
   });
 });

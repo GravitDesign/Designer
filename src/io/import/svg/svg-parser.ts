@@ -18,12 +18,11 @@ import { VertexPolyBoolean } from "../../../engine/geometry/boolean/vertex-poly-
 import { PathUtil } from "../../../engine/geometry/path-util.ts";
 import { Vertex } from "../../../engine/geometry/vertex.ts";
 import { VertexContainer } from "../../../engine/geometry/vertex-container.ts";
-import { VertexSource } from "../../../engine/geometry/vertex-source.ts";
+import { VertexSource, type VertexReader } from "../../../engine/geometry/vertex-source.ts";
 import { Length } from "../../../engine/math/length.ts";
-import { GMath } from "../../../engine/math/math.ts";
 import { Point } from "../../../engine/math/point.ts";
 import { Rect } from "../../../engine/math/rect.ts";
-import { Transform, type TransformDecomposition } from "../../../engine/math/transform.ts";
+import { Transform } from "../../../engine/math/transform.ts";
 import { PaintCanvas } from "../../../engine/paint/paint-canvas.ts";
 import { Block } from "../../../engine/scene/block.ts";
 import { CompoundPath } from "../../../engine/scene/compound-path.ts";
@@ -665,6 +664,22 @@ export class SvgRenderedElementBase extends SvgElementBase {
     return this.getBoundingBox();
   }
 
+  /** The box Gravit fits the fills of this element's node into. */
+  getPaintBox(): SvgBounds | null {
+    return this.getBoundingBox();
+  }
+
+  /**
+   * The element's opacity. It isn't inherited: a group fades as a whole.
+   * The old code gave the opacity of a group to everything in it as well
+   * (BUGS-FIXED.md "BUG-180 The opacity of a group applies again to its
+   * children").
+   */
+  ownOpacity(): number | null {
+    const opacity = this.style("opacity", false, true);
+    return opacity.hasValue() ? opacity.numValue() : null;
+  }
+
   override setSceneContext(context: SceneContext, node?: ImportNode | null): void {
     if (this.attribute("transform").hasValue()) {
       const transform = new SvgTransform(this.svg, this.attribute("transform").value as string);
@@ -682,8 +697,8 @@ export class SvgRenderedElementBase extends SvgElementBase {
         }, {});
       if (Object.keys(svgAttributes).length) node.setProperty("svgattrs", svgAttributes, true);
     }
-    if (node && node instanceof Block && this.attribute("id").hasValue()) {
-      node.setProperty("name", this.attribute("id").value);
+    if (node && node instanceof Block && this.nodeName()) {
+      node.setProperty("name", this.nodeName());
     }
     if (node && node.hasMixin(ElementTransform) && !context.transform.isIdentity()) {
       this._transform = context.transform;
@@ -694,16 +709,26 @@ export class SvgRenderedElementBase extends SvgElementBase {
     }
     if (this.style("clip-path", false, true).hasValue()) {
       const clipPath = this.style("clip-path", false, true).getDefinition<SvgClipPath>();
-      if (clipPath) context.clipPath = clipPath.getPath(context);
+      if (clipPath) {
+        context.clipPath = clipPath.getPath(context, this);
+        // Nothing shows through a clip path without shapes.
+        if (!clipPath.children.length && node instanceof Block) node.setProperty("vis", false);
+      }
     }
+  }
+
+  /** The name the node gets in the layers panel. */
+  protected nodeName(): PropertyValue {
+    return this.attribute("id").value;
   }
 
   /** Opacity, the fill layer and the border layer of a stylable node. */
   private setPaintSceneContext(context: SceneContext, node: ImportNode): void {
     const propertySets = node.getStylePropertySets();
     const styleProperties: Record<string, unknown> = {};
-    if (propertySets.indexOf(Stylable.PropertySet.Style) >= 0 && this.style("opacity").hasValue()) {
-      styleProperties._stop = this.style("opacity").numValue();
+    const opacity = this.ownOpacity();
+    if (propertySets.indexOf(Stylable.PropertySet.Style) >= 0 && null !== opacity) {
+      styleProperties._stop = opacity;
     }
     const layers = node.getPaintLayers();
     if (layers) this.addFillLayer(node, layers);
@@ -793,7 +818,11 @@ export class SvgRenderedElementBase extends SvgElementBase {
       if (node instanceof Path) settings._ba = Stylable.BorderAlignment.Center;
       if (this.style("stroke-opacity").hasValue()) {
         const current = Object.prototype.hasOwnProperty.call(settings, "_op") ? settings._op : 1;
-        settings._op = this.style("stroke-opacity").numValue() * (current as number);
+        // rgb() and hsl() come back with an alpha of 100, which made the
+        // border opaque (BUGS-FIXED.md "BUG-186 A see-through border with an
+        // rgb() color is opaque").
+        settings._op =
+          this.style("stroke-opacity").numValue() * Math.min(1, (current as number | null) ?? 1);
       }
       settings._bw = this.style("stroke-width").hasValue()
         ? this.style("stroke-width").toPixels()
@@ -1020,8 +1049,6 @@ export class SvgSvg extends SvgRenderedElementBase {
         this.attribute("refY").toPixels("y");
       }
     }
-    // The view port is never removed again (clearContext was canvas-only),
-    // so every nested <svg> leaves its size on the stack.
     svg.ViewPort.SetCurrent(width, height);
     if (this.attribute("viewBox").hasValue()) {
       const viewBox = toNumberArray(this.attribute("viewBox").value as string);
@@ -1067,7 +1094,23 @@ export class SvgSvg extends SvgRenderedElementBase {
         return node;
       }
     }
-    return super.toScene(stack, target);
+    const opacity = this.ownOpacity();
+    if (null === opacity || 1 === opacity) return this.contentToScene(stack, target);
+    // The group fades as a whole, so it stays a group of its own in a target.
+    const group = this.contentToScene(stack) as ImportNode;
+    group.setProperty("_stop", opacity);
+    if (!target) return group;
+    target.appendChild(group);
+    return target;
+  }
+
+  /** The content; a nested <svg> takes its view port off the stack again. */
+  private contentToScene(stack: SceneContext[], target?: ImportNode | null): SceneResult {
+    const viewPorts = this.svg.ViewPort.viewPorts;
+    const outer = viewPorts.slice();
+    const result = super.toScene(stack, target);
+    if (void 0 === this.root) this.svg.ViewPort.viewPorts = outer;
+    return result;
   }
 }
 
@@ -1211,26 +1254,24 @@ export class SvgPolygon extends SvgPolyline {
 }
 
 /**
- * canvg's path data tokenizer: the "d" text is split into commands and
- * numbers by spaces after the regex clean-up in SvgPath.
+ * canvg's reader of path data, over the commands and numbers pathTokens
+ * found.
  */
 class PathTokens {
-  tokens: string[];
   i = -1;
   command = "";
-  previousCommand = "";
+  /** The kind of the last segment, when it was a cubic or a quadratic curve. */
+  lastCurve: "cubic" | "quadratic" | null = null;
   start = new SvgPoint(0, 0);
   control = new SvgPoint(0, 0);
   current = new SvgPoint(0, 0);
 
-  constructor(text: string) {
-    this.tokens = text.split(" ");
-  }
+  constructor(readonly tokens: string[]) {}
 
   reset(): void {
     this.i = -1;
     this.command = "";
-    this.previousCommand = "";
+    this.lastCurve = null;
     this.start = new SvgPoint(0, 0);
     this.control = new SvgPoint(0, 0);
     this.current = new SvgPoint(0, 0);
@@ -1271,7 +1312,6 @@ class PathTokens {
   }
 
   nextCommand(): void {
-    this.previousCommand = this.command;
     this.command = this.getToken();
   }
 
@@ -1292,13 +1332,17 @@ class PathTokens {
     return point;
   }
 
-  getReflectedControlPoint(): SvgPoint {
-    return "c" != this.previousCommand.toLowerCase() &&
-      "s" != this.previousCommand.toLowerCase() &&
-      "q" != this.previousCommand.toLowerCase() &&
-      "t" != this.previousCommand.toLowerCase()
-      ? this.current
-      : new SvgPoint(2 * this.current.x - this.control.x, 2 * this.current.y - this.control.y);
+  /**
+   * The first control point of a smooth curve: the last one mirrored when
+   * the segment before was a curve of the same kind, else the current
+   * point. The old code looked at the previous command only, so repeated
+   * segments of one S or T didn't connect and a T mirrored a cubic's point
+   * (BUGS-FIXED.md "BUG-177 Smooth curves reflect the wrong point").
+   */
+  getReflectedControlPoint(kind: "cubic" | "quadratic"): SvgPoint {
+    return kind === this.lastCurve
+      ? new SvgPoint(2 * this.current.x - this.control.x, 2 * this.current.y - this.control.y)
+      : new SvgPoint(this.current.x, this.current.y);
   }
 
   makeAbsolute(point: SvgPoint): SvgPoint {
@@ -1310,26 +1354,69 @@ class PathTokens {
   }
 }
 
-/** canvg's clean-up of path data before splitting it at spaces. */
-export function normalizePathData(d: string): string {
-  d = d.replace(/,/gm, " ");
-  d = d.replace(/([MmZzLlHhVvCcSsQqTtAa])([MmZzLlHhVvCcSsQqTtAa])/gm, "$1 $2");
-  d = d.replace(/([MmZzLlHhVvCcSsQqTtAa])([MmZzLlHhVvCcSsQqTtAa])/gm, "$1 $2");
-  d = d.replace(/([MmZzLlHhVvCcSsQqTtAa])([^\s])/gm, "$1 $2");
-  d = d.replace(/([^\s])([MmZzLlHhVvCcSsQqTtAa])/gm, "$1 $2");
-  d = d.replace(/([0-9])([+-])/gm, "$1 $2");
-  d = d.replace(/(\.[0-9]*)(\.)/gm, "$1 $2");
-  d = d.replace(/(\.[0-9]*)(\.)/gm, "$1 $2");
-  d = d.replace(/([Aa](\s+[0-9]+){3})\s+([01])\s*([01])/gm, "$1 $3 $4 ");
-  d = compressSpaces(d);
-  return trim(d);
+/** How many arguments one segment of a path command takes. */
+const PATH_ARGUMENTS: Record<string, number> = {
+  m: 2,
+  l: 2,
+  h: 1,
+  v: 1,
+  c: 6,
+  s: 4,
+  q: 4,
+  t: 2,
+  a: 7,
+};
+
+/**
+ * The commands and numbers of path data. Numbers may touch ("1-2", ".5.5")
+ * and so may the two flags of an arc and the number after them ("01-.8").
+ * As SVG asks, the data counts up to the first mistake; an incomplete
+ * segment is left out. The old regular expressions only split the flags of
+ * the first arc after an A, and only when its radii were whole numbers
+ * (BUGS-FIXED.md "BUG-175 Compact path data is misread").
+ */
+export function pathTokens(d: string): string[] {
+  const command = /[\s,]*([MmZzLlHhVvCcSsQqTtAa])/y;
+  const number = /[\s,]*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)/y;
+  const flag = /[\s,]*([01])/y;
+  const tokens: string[] = [];
+  let at = 0;
+  const next = (pattern: RegExp): string | null => {
+    pattern.lastIndex = at;
+    const match = pattern.exec(d);
+    if (!match) return null;
+    at = pattern.lastIndex;
+    return match[1] as string;
+  };
+  for (let name = next(command); null !== name; name = next(command)) {
+    const count = PATH_ARGUMENTS[name.toLowerCase()] ?? 0;
+    const segments: string[] = [];
+    for (let complete = count > 0; complete;) {
+      const segment: string[] = [];
+      while (segment.length < count) {
+        const isFlag = 7 === count && (3 === segment.length || 4 === segment.length);
+        const value = next(isFlag ? flag : number);
+        if (null === value) break;
+        segment.push(value);
+      }
+      complete = segment.length === count;
+      if (complete) for (const value of segment) segments.push(value);
+      else if (segment.length) return segments.length ? tokens.concat(name, segments) : tokens;
+    }
+    if (count && !segments.length) break;
+    tokens.push(name);
+    for (const value of segments) tokens.push(value);
+  }
+  return tokens;
 }
 
 /**
  * svg.Element.path: the path data as vertices, then a path or compound
  * path. Quadratic and cubic segments keep their control points; arcs
- * become cubics (see arcToBezier). An H or V right after a close starts
- * a new sub-path at the close vertex, whose position is undefined.
+ * become cubics (see arcToBezier). A segment right after a close starts a
+ * new sub-path where the closed one started. In the old code only H and V
+ * did, at an undefined position (BUGS-FIXED.md "BUG-176 Path segments after
+ * a close are lost").
  */
 export class SvgPath extends SvgPathElementBase {
   _bbox: SvgBounds | null = null;
@@ -1337,7 +1424,7 @@ export class SvgPath extends SvgPathElementBase {
 
   constructor(svg: SvgParser, node?: SvgDomNode) {
     super(svg, node);
-    this.PathParser = new PathTokens(normalizePathData(this.attribute("d").value as string));
+    this.PathParser = new PathTokens(pathTokens(String(this.attribute("d").value)));
   }
 
   override createSceneNode(): ImportNode | null {
@@ -1347,8 +1434,15 @@ export class SvgPath extends SvgPathElementBase {
     const vertices = new VertexContainer();
     // canvg's undefined coordinates of a close vertex (VertexContainer stores them as given).
     const none = undefined as unknown as number;
+    let closed = false;
     while (!parser.isEnd()) {
       parser.nextCommand();
+      const isMoveOrClose = /[mz]/i.test(parser.command);
+      if (closed && !isMoveOrClose) {
+        vertices.addVertex(C.Move, parser.current.x, parser.current.y);
+      }
+      closed = false;
+      if (!/[csqt]/i.test(parser.command)) parser.lastCurve = null;
       switch (parser.command) {
         case "M":
         case "m": {
@@ -1371,11 +1465,6 @@ export class SvgPath extends SvgPathElementBase {
         case "H":
         case "h":
           while (!parser.isCommandOrEnd()) {
-            vertices.rewindVertices(vertices.getCount() - 1);
-            const last = new Vertex();
-            if (vertices.readVertex(last) && last.command === C.Close) {
-              vertices.addVertex(C.Move, last.x, last.y);
-            }
             const point = new SvgPoint(
               (parser.isRelativeCommand() ? parser.current.x : 0) + parser.getScalar(),
               parser.current.y,
@@ -1387,11 +1476,6 @@ export class SvgPath extends SvgPathElementBase {
         case "V":
         case "v":
           while (!parser.isCommandOrEnd()) {
-            vertices.rewindVertices(vertices.getCount() - 1);
-            const last = new Vertex();
-            if (vertices.readVertex(last) && last.command === C.Close) {
-              vertices.addVertex(C.Move, last.x, last.y);
-            }
             const point = new SvgPoint(
               parser.current.x,
               (parser.isRelativeCommand() ? parser.current.y : 0) + parser.getScalar(),
@@ -1409,17 +1493,19 @@ export class SvgPath extends SvgPathElementBase {
             vertices.addVertex(C.Curve2, end.x, end.y);
             vertices.addVertex(C.Curve2, control1.x, control1.y);
             vertices.addVertex(C.Curve2, control2.x, control2.y);
+            parser.lastCurve = "cubic";
           }
           break;
         case "S":
         case "s":
           while (!parser.isCommandOrEnd()) {
-            const control1 = parser.getReflectedControlPoint();
+            const control1 = parser.getReflectedControlPoint("cubic");
             const control2 = parser.getAsControlPoint();
             const end = parser.getAsCurrentPoint();
             vertices.addVertex(C.Curve2, end.x, end.y);
             vertices.addVertex(C.Curve2, control1.x, control1.y);
             vertices.addVertex(C.Curve2, control2.x, control2.y);
+            parser.lastCurve = "cubic";
           }
           break;
         case "Q":
@@ -1429,16 +1515,18 @@ export class SvgPath extends SvgPathElementBase {
             const end = parser.getAsCurrentPoint();
             vertices.addVertex(C.Curve, end.x, end.y);
             vertices.addVertex(C.Curve, control.x, control.y);
+            parser.lastCurve = "quadratic";
           }
           break;
         case "T":
         case "t":
           while (!parser.isCommandOrEnd()) {
-            const control = parser.getReflectedControlPoint();
+            const control = parser.getReflectedControlPoint("quadratic");
             parser.control = control;
             const end = parser.getAsCurrentPoint();
             vertices.addVertex(C.Curve, end.x, end.y);
             vertices.addVertex(C.Curve, control.x, control.y);
+            parser.lastCurve = "quadratic";
           }
           break;
         case "A":
@@ -1451,6 +1539,8 @@ export class SvgPath extends SvgPathElementBase {
             const largeArcFlag = parser.getScalar();
             const sweepFlag = parser.getScalar();
             const end = parser.getAsCurrentPoint();
+            // A radius of 0 makes the arc a straight line.
+            if (!rx || !ry) vertices.addVertex(C.Line, end.x, end.y);
             const curves = arcToBezier({
               px: start.x,
               py: start.y,
@@ -1473,6 +1563,7 @@ export class SvgPath extends SvgPathElementBase {
         case "z":
           vertices.addVertex(C.Close, none, none);
           parser.current = parser.start;
+          closed = true;
       }
     }
     const path = PathUtil.createPathFromVertexSource(vertices, false, true) as
@@ -1620,80 +1711,126 @@ export class SvgPattern extends SvgPromiseCapability {
   }
 }
 
-/** A gradient stop (svg.Element.stop): offset clamped to 0-1 and the color with its stop-opacity. */
+/**
+ * A gradient stop (svg.Element.stop): offset clamped to 0-1, and the color
+ * with its stop-opacity. A stop without a valid stop-color is black. The
+ * old code then lost the stop-opacity too, so a transparent stop without a
+ * color came out as opaque black (BUGS-FIXED.md "BUG-178 Gradient stops
+ * without a color are opaque").
+ */
 export class SvgStop extends SvgElementBase {
   offset: number;
-  color: PropertyValue;
 
   constructor(svg: SvgParser, node?: SvgDomNode) {
     super(svg, node);
-    this.offset = this.attribute("offset").numValue();
-    if (this.offset < 0) this.offset = 0;
-    if (this.offset > 1) this.offset = 1;
-    let color = this.style("stop-color");
-    if (this.style("stop-opacity").hasValue()) color = color.addOpacity(this.style("stop-opacity"));
-    this.color = color.value;
+    this.offset = Math.min(1, Math.max(0, this.attribute("offset").numValue()));
+  }
+
+  /** [color, opacity]; read once the stop has its parents, for currentColor. */
+  color(): [RGBColor, number] {
+    const own = this.style("stop-color");
+    const value = "currentColor" == own.value ? this.style("color").value : own.value;
+    const [color, parsedAlpha] = getColor(String(value)) ?? [RGBColor.BLACK, 1];
+    // rgb() and hsl() come back with an alpha of 100.
+    const alpha = Math.min(1, parsedAlpha);
+    const opacity = this.style("stop-opacity");
+    return [color, opacity.hasValue() ? alpha * opacity.numValue() : alpha];
   }
 }
 
 /**
- * svg.Element.GradientBase: the stops (of the gradient an href names,
- * if any) and the gradient's own transform turned into a Gravit
- * gradient once the element using it is ready.
+ * svg.Element.GradientBase: the stops and geometry of a gradient (its own,
+ * or those of the gradients its href names) as a Gravit gradient, once the
+ * element using it is ready.
+ *
+ * Gravit paints gradients in the unit square of the element's box, so the
+ * SVG's gradient space (box fractions or user space, with its
+ * gradientTransform) is mapped into that square. The old code approximated
+ * this per case and was off for most gradients that weren't horizontal or
+ * on a square box (BUGS-FIXED.md "BUG-179 Imported gradients have the wrong
+ * direction, length or position").
  */
 export class SvgGradientBase extends SvgElementBase {
-  gradientUnits: PropertyValue;
   stops: SvgStop[] = [];
 
   constructor(svg: SvgParser, node?: SvgDomNode) {
     super(svg, node);
-    this.gradientUnits = this.attribute("gradientUnits").valueOrDefault("objectBoundingBox");
     for (const child of this.children) {
-      if ("stop" == child.type) {
-        const stop = child as SvgStop;
-        if (Number.isNaN(stop.offset)) stop.offset = 0;
-        this.stops.push(stop);
+      if (child instanceof SvgStop) {
+        if (Number.isNaN(child.offset)) child.offset = 0;
+        this.stops.push(child);
       }
     }
   }
 
-  getGradient(
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- implemented by the gradients
-    ...args: [undefined, SvgElementBase, SvgStop[], string | null]
-  ): Promise<unknown> {
-    throw new Error("svg.Element.GradientBase.getGradient: virtual method");
+  /** This gradient and the ones its href leads to, each once. */
+  private chain(): SvgGradientBase[] {
+    const chain: SvgGradientBase[] = [this];
+    for (;;) {
+      const href = (chain[chain.length - 1] as SvgGradientBase).getHrefAttribute();
+      const next = href.hasValue() ? href.getDefinition() : null;
+      if (!(next instanceof SvgGradientBase) || chain.includes(next)) return chain;
+      chain.push(next);
+    }
   }
 
-  createGradient(ctx: undefined, element: SvgElementBase): Promise<FillStyle> {
-    const source = this.getHrefAttribute().hasValue()
-      ? (this.getHrefAttribute().getDefinition() as SvgGradientBase)
-      : this;
-    const deferred = {} as { resolve: (fill: FillStyle) => void };
-    const promise = new Promise<FillStyle>((resolve) => {
-      deferred.resolve = resolve;
-    });
-    this.getGradient(
-      ctx,
-      element,
-      source.stops,
-      this.attribute("gradientTransform").hasValue()
-        ? (this.attribute("gradientTransform").value as string)
-        : null,
-    ).then((gradient) => {
-      if (null == gradient) {
-        // Only the radial gradient resolves with null. A last stop
-        // without a valid color resolves with no color and then throws,
-        // as before.
-        const color = getColor((source.stops[source.stops.length - 1] as SvgStop).color as string);
-        if (!color) deferred.resolve({ color: null, opacity: null });
-        deferred.resolve({
-          color: (color as [RGBColor, number])[0],
-          opacity: (color as [RGBColor, number])[1],
-        });
+  /** The attribute of the first gradient in the chain that has it, else `fallback`. */
+  protected gradientAttribute(name: string, fallback: string): SvgProperty {
+    for (const gradient of this.chain()) {
+      if (gradient.attribute(name).hasValue()) return gradient.attribute(name);
+    }
+    return this.svg.property(name, fallback);
+  }
+
+  protected usesBoxUnits(): boolean {
+    return "userSpaceOnUse" !== this.gradientAttribute("gradientUnits", "").value;
+  }
+
+  /** From gradient space to the unit square of the box Gravit paints `element` in; null if flat. */
+  private toUnitSquare(element: SvgRenderedElementBase): Transform | null {
+    const context: SceneContext = { transform: new Transform() };
+    const own = this.gradientAttribute("gradientTransform", "");
+    if (own.hasValue()) new SvgTransform(this.svg, own.value as string).apply(context);
+    const paintBox = element.getPaintBox() as SvgBounds;
+    const box = element.getAbsoluteBoundingBox() as SvgBounds;
+    const boxUnits = this.usesBoxUnits();
+    let transform = context.transform;
+    if (!boxUnits || !paintBox.equals(box)) {
+      if (boxUnits) transform = transform.multiplied(unitSquareTo(box));
+      const inverse = unitSquareTo(paintBox).inverted();
+      if (!inverse) return null;
+      transform = transform.multiplied(inverse);
+    }
+    return transform.invertible() ? transform : null;
+  }
+
+  /** The gradient, given its space's transform to the unit square, or null for a solid one. */
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- implemented by the gradients
+  protected buildGradient(toUnit: Transform, stops: GradientStopSpec[]): unknown {
+    throw new Error("svg.Element.GradientBase.buildGradient: virtual method");
+  }
+
+  createGradient(_ctx: undefined, element: SvgElementBase): Promise<FillStyle> {
+    return whenReady<FillStyle>(element, (resolve) => {
+      const source = this.chain().find((gradient) => gradient.stops.length);
+      if (!source) {
+        resolve({ color: null, opacity: null });
+        return;
       }
-      deferred.resolve({ color: gradient, opacity: null });
+      let last = 0;
+      const stops = source.stops.map((stop): GradientStopSpec => {
+        // An offset below the one before it counts as that one.
+        last = Math.max(last, stop.offset);
+        const [color, opacity] = stop.color();
+        return { position: last, color, opacity };
+      });
+      const toUnit = this.toUnitSquare(element as SvgRenderedElementBase);
+      const gradient = toUnit && this.buildGradient(toUnit, stops);
+      const end = stops[stops.length - 1] as GradientStopSpec;
+      // A gradient without length has the color of its last stop.
+      if (gradient) resolve({ color: gradient, opacity: null });
+      else resolve({ color: end.color, opacity: end.opacity });
     });
-    return promise;
   }
 }
 
@@ -1703,281 +1840,108 @@ interface GradientStopSpec {
   opacity: number;
 }
 
-/**
- * svg.Element.linearGradient. The SVG gradient line is turned into
- * Gravit's (angle, scale and stop positions relative to the element's
- * box). A gradient whose two points are equal never resolves, so the
- * element gets no fill at all.
- */
+/** The transform of the unit square onto the box. */
+function unitSquareTo(box: SvgBounds): Transform {
+  // The box of a straight line has no height or width; 1 keeps it invertible.
+  return Transform.getNativeRectTransformation(
+    new Rect(box.x(), box.y(), box.width() || 1, box.height() || 1),
+  );
+}
+
+/** svg.Element.linearGradient. */
 export class SvgLinearGradient extends SvgGradientBase {
-  override getGradient(
-    _ctx: undefined,
-    element: SvgElementBase,
-    stops: SvgStop[],
-    gradientTransform: string | null,
-  ): Promise<unknown> {
-    return whenReady<unknown>(element, (resolve) => {
-      const box = (element as SvgRenderedElementBase).getAbsoluteBoundingBox() as SvgBounds;
-      if (
-        !this.attribute("x1").hasValue() &&
-        !this.attribute("y1").hasValue() &&
-        !this.attribute("x2").hasValue() &&
-        !this.attribute("y2").hasValue()
-      ) {
-        this.attribute("x1", true).value = 0;
-        this.attribute("y1", true).value = 0;
-        this.attribute("x2", true).value = 1;
-        this.attribute("y2", true).value = 0;
-      }
-      const boxUnits = "objectBoundingBox" == this.gradientUnits;
-      let x1 = boxUnits
-        ? box.x() + box.width() * this.attribute("x1").numValue()
-        : this.attribute("x1").toPixels("x");
-      let y1 = boxUnits
-        ? box.y() + box.height() * this.attribute("y1").numValue()
-        : this.attribute("y1").toPixels("y");
-      let x2 = boxUnits
-        ? box.x() + box.width() * this.attribute("x2").numValue()
-        : this.attribute("x2").toPixels("x");
-      let y2 = boxUnits
-        ? box.y() + box.height() * this.attribute("y2").numValue()
-        : this.attribute("y2").toPixels("y");
-      if (x1 == x2 && y1 == y2) return;
-      if (gradientTransform) {
-        const transform = new SvgTransform(this.svg, gradientTransform);
-        const context: SceneContext = { transform: new Transform() };
-        transform.apply(context);
-        if (boxUnits) {
-          const m = context.transform.getMatrix();
-          context.transform = new Transform(
-            m[0] as number,
-            m[1] as number,
-            m[2] as number,
-            m[3] as number,
-            (m[4] as number) * box.width(),
-            (m[5] as number) * box.height(),
-          );
-        }
-        const start = context.transform.mapPoint(new Point(x1, y1));
-        const end = context.transform.mapPoint(new Point(x2, y2));
-        x1 = start.getX();
-        x2 = end.getX();
-        y1 = start.getY();
-        y2 = end.getY();
-      }
-      let dx = x2 - x1;
-      let dy = y2 - y1;
-      let reversed = false;
-      let swap: number;
-      if ("objectBoundingBox" == this.gradientUnits && dx < 0) {
-        reversed = true;
-        dx = -dx;
-        dy = -dy;
-        swap = x2;
-        x2 = x1;
-        x1 = swap;
-        swap = y2;
-        y2 = y1;
-        y1 = swap;
-        stops.sort((a, b) => a.offset - b.offset);
-        reverseOffsets(stops);
-        stops.sort((a, b) => a.offset - b.offset);
-      }
-      const length = Math.sqrt(dx * dx + dy * dy);
-      const unitX = dx / length;
-      const unitY = dy / length;
-      let angle = Math.atan2(unitY, unitX);
-      const centerX = box.x() + 0.5 * box.width();
-      const centerY = box.y() + 0.5 * box.height();
-      const along = ((centerX - x1) * dx + (centerY - y1) * dy) / (dx * dx + dy * dy);
-      const footX = x1 + along * dx;
-      const footY = y1 + along * dy;
-      let toEdge = (box.x() - centerX) / dx;
-      const toEdgeY = (box.y() - centerY) / dy;
-      if (Math.abs(toEdge) > Math.abs(toEdgeY)) toEdge = toEdgeY;
-      const edgeX = centerX + toEdge * dx;
-      const edgeY = centerY + toEdge * dy;
-      const halfSpan = GMath.ptDist(centerX, centerY, edgeX, edgeY);
-      const spanStartX = footX - halfSpan * unitX;
-      const spanStartY = footY - halfSpan * unitY;
-      const span = 2 * halfSpan;
-      let startX: number | undefined;
-      let startY: number | undefined;
-      const startOffset = 0 != dx ? (x1 - spanStartX) / unitX : (y1 - spanStartY) / unitY;
-      const shift = startOffset / span;
-      let scale = (startOffset + length) / span - shift;
-      const out: GradientStopSpec[] = [];
-      // Blends a stop's color toward a neighbour's when the stop falls
-      // outside 0-1 (on the color pair from getColor).
-      const blend = (
-        neighbour: SvgStop,
-        color: [RGBColor, number],
-        amount: number,
-        invert?: boolean,
-      ) => {
-        const other = getColor(neighbour.color as string) as [RGBColor, number];
-        const from = other[0].toScreen(false);
-        const to = color[0].toScreen(false);
-        const fromOpacity = other[1];
-        const toOpacity = color[1];
-        if (invert) amount = 1 - amount;
-        color[0] = new RGBColor([
-          Math.round((from[0] as number) * (1 - amount) + (to[0] as number) * amount),
-          Math.round((from[1] as number) * (1 - amount) + (to[1] as number) * amount),
-          Math.round((from[2] as number) * (1 - amount) + (to[2] as number) * amount),
-        ]);
-        color[1] = fromOpacity * (1 - amount) + toOpacity * amount;
-      };
-      for (let i = 0; i < stops.length; i++) {
-        const stop = stops[i] as SvgStop;
-        const color = getColor(stop.color as string);
-        let position = stop.offset * scale + shift;
-        if (color) {
-          if ("userSpaceOnUse" == this.gradientUnits) {
-            position = stop.offset;
-          } else if (position < 0) {
-            const next = i < stops.length - 1 ? (stops[i + 1] as SvgStop) : null;
-            if (next) {
-              if (next.offset * scale + shift <= 0) continue;
-              blend(next, color, -position / scale, true);
-            }
-            position = 0;
-          } else if (position > 1) {
-            const previous = i > 0 ? (stops[i - 1] as SvgStop) : null;
-            if (previous) blend(previous, color, 1 / (position - shift));
-            position = 1;
-          }
-          out.push({ position, color: color[0], opacity: color[1] });
-        } else {
-          out.push({ position, color: RGBColor.BLACK, opacity: 1 });
-        }
-      }
-      if (0 == out.length && stops.length > 0) {
-        const color = getColor((stops[stops.length - 1] as SvgStop).color as string) as [
-          RGBColor,
-          number,
-        ];
-        out.push({ position: 0, color: color[0], opacity: color[1] });
-        out.push({ position: 1, color: color[0], opacity: color[1] });
-      }
-      if (reversed) {
-        reverseOffsets(stops);
-        stops.sort((a, b) => a.offset - b.offset);
-      }
-      scale = 1;
-      if ("userSpaceOnUse" == this.gradientUnits) {
-        const toBox = Transform.getNativeRectTransformation(
-          Rect.fromPoints(new Point(box._x0, box._y0), new Point(box._x1, box._y1)),
-        ).inverted();
-        if (toBox) {
-          const start = toBox.mapPoint(new Point(x1, y1));
-          const end = toBox.mapPoint(new Point(x2, y2));
-          startX = start.getX();
-          startY = start.getY();
-          const mappedX = end.getX() - start.getX();
-          const mappedY = end.getY() - start.getY();
-          angle = -GMath.normalizeAngleRadians(-Math.atan2(mappedY, mappedX));
-          const userAngle = -GMath.normalizeAngleRadians(-Math.atan2(y2 - y1, x2 - x1));
-          let userScale: number;
-          if (0 !== mappedX) {
-            scale = mappedX / Math.cos(angle);
-            userScale = mappedX / Math.cos(userAngle);
-          } else {
-            scale = mappedY / Math.sin(angle);
-            userScale = mappedY / Math.sin(userAngle);
-          }
-          if ((scale = Math.min(scale, userScale)) < Number.MIN_VALUE || scale > Number.MAX_VALUE) {
-            scale = 1;
-          }
-          const ownBox = (element as SvgRenderedElementBase).getBoundingBox() as SvgBounds;
-          const absolute = new Rect(box.x(), box.y(), box.width(), box.height());
-          const own = new Rect(ownBox.x(), ownBox.y(), ownBox.width(), ownBox.height());
-          if (!Rect.equals(absolute, own)) scale = box.width() / ownBox.width();
-          angle = userAngle;
-        }
-      }
-      resolve(new LinearGradient(out, scale, angle, startX, startY));
-    });
-  }
-}
-
-/** Swaps the offsets of the first and last stop, the second and second last, ... */
-function reverseOffsets(stops: SvgStop[]): void {
-  for (let i = 0; i < stops.length / 2; i++) {
-    const swap = (stops[i] as SvgStop).offset;
-    (stops[i] as SvgStop).offset = (stops[stops.length - i - 1] as SvgStop).offset;
-    (stops[stops.length - i - 1] as SvgStop).offset = swap;
+  protected override buildGradient(toUnit: Transform, stops: GradientStopSpec[]): unknown {
+    const boxUnits = this.usesBoxUnits();
+    const read = (name: string, fallback: string, axis: string) => {
+      const attribute = this.gradientAttribute(name, fallback);
+      return boxUnits ? attribute.numValue() : attribute.toPixels(axis);
+    };
+    const x1 = read("x1", "0%", "x");
+    const y1 = read("y1", "0%", "y");
+    const dx = read("x2", "100%", "x") - x1;
+    const dy = read("y2", "0%", "y") - y1;
+    const length = dx * dx + dy * dy;
+    if (!length) return null;
+    // The colors run along the gradient of t(p) = (p - p1) . d / |d|^2. In
+    // the unit square that isn't the mapped line when the mapping skews or
+    // stretches, so t itself is mapped, and the line follows from it.
+    const m = (toUnit.inverted() as Transform).getMatrix() as [
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+    ];
+    const gx = (dx * m[0] + dy * m[1]) / length;
+    const gy = (dx * m[2] + dy * m[3]) / length;
+    const steepness = gx * gx + gy * gy;
+    const vx = gx / steepness;
+    const vy = gy / steepness;
+    const start = toUnit.mapPoint(new Point(x1, y1));
+    let startX = start.getX();
+    let startY = start.getY();
+    if (boxUnits) {
+      // Through the middle of the box, where Gravit's own gradients lie; moving
+      // the line sideways doesn't change the colors.
+      const along = (0.5 - startX) * gx + (0.5 - startY) * gy;
+      startX = 0.5 - along * vx;
+      startY = 0.5 - along * vy;
+    }
+    return new LinearGradient(
+      stops,
+      Math.sqrt(vx * vx + vy * vy),
+      Math.atan2(vy, vx),
+      startX,
+      startY,
+    );
   }
 }
 
 /**
- * svg.Element.radialGradient: center, focus and radius as given (box
- * fractions or pixels). With a gradientTransform in user space, the
- * center and focus are mapped into the element's box.
+ * svg.Element.radialGradient. A circle that isn't one in the unit square
+ * (user space units on a box that isn't square, a gradientTransform) gets
+ * its shape from the Gravit gradient's transform.
  */
 export class SvgRadialGradient extends SvgGradientBase {
-  override getGradient(
-    _ctx: undefined,
-    element: SvgElementBase,
-    stops: SvgStop[],
-    gradientTransform: string | null,
-  ): Promise<unknown> {
-    return whenReady<unknown>(element, (resolve) => {
-      let cx: number | undefined;
-      let cy: number | undefined;
-      let fx: number | undefined;
-      let fy: number | undefined;
-      const box = (element as SvgRenderedElementBase).getAbsoluteBoundingBox() as SvgBounds;
-      if (!this.attribute("cx").hasValue()) this.attribute("cx", true).value = "50%";
-      if (!this.attribute("cy").hasValue()) this.attribute("cy", true).value = "50%";
-      if (!this.attribute("r").hasValue()) this.attribute("r", true).value = "50%";
-      if ("objectBoundingBox" == this.gradientUnits) {
-        cx = this.attribute("cx").hasValue() ? this.attribute("cx").numValue() : void 0;
-        cy = this.attribute("cy").hasValue() ? this.attribute("cy").numValue() : void 0;
-        fx = this.attribute("fx").hasValue() ? this.attribute("fx").numValue() : cx;
-        fy = this.attribute("fy").hasValue() ? this.attribute("fy").numValue() : cy;
-      } else {
-        cx = this.attribute("cx").hasValue() ? this.attribute("cx").toPixels("x") : void 0;
-        cy = this.attribute("cy").hasValue() ? this.attribute("cy").toPixels("y") : void 0;
-        fx = this.attribute("fx").hasValue() ? this.attribute("fx").toPixels("x") : cx;
-        fy = this.attribute("fy").hasValue() ? this.attribute("fy").toPixels("y") : cy;
-      }
-      const radius = this.attribute("r").numValue();
-      const out: GradientStopSpec[] = [];
-      for (const stop of stops) {
-        const color = getColor(stop.color as string);
-        if (color) out.push({ position: stop.offset, color: color[0], opacity: color[1] });
-        else out.push({ position: stop.offset * radius, color: RGBColor.BLACK, opacity: 1 });
-      }
-      const gradient = new RadialGradient(out, radius, fx, fy, cx, cy);
-      if (gradientTransform) {
-        const transform = new SvgTransform(this.svg, gradientTransform);
-        const context: SceneContext = { transform: new Transform() };
-        transform.apply(context);
-        if ("objectBoundingBox" !== this.gradientUnits) {
-          let center = context.transform.mapPoint(new Point(cx as number, cy as number));
-          let focus = context.transform.mapPoint(new Point(fx as number, fy as number));
-          const toBox = Transform.getNativeRectTransformation(
-            new Rect(box.x(), box.y(), box.width(), box.height()),
-          ).inverted();
-          if (!toBox) {
-            resolve(null);
-            return;
-          }
-          center = toBox.mapPoint(center);
-          focus = toBox.mapPoint(focus);
-          gradient._cx = center.getX();
-          gradient._cy = center.getY();
-          gradient._fx = focus.getX();
-          gradient._fy = focus.getY();
-          gradient._scale = focus.getX() === center.getX() ? 1 : 1 / (radius / box.width());
-          // canvg kept the skew and rotation of the transform; nothing uses them.
-          const parts = context.transform.decomposed() as TransformDecomposition;
-          context.transform = parts.skew.multiplied(parts.rotate);
-        }
-      }
-      resolve(gradient);
-    });
+  protected override buildGradient(toUnit: Transform, stops: GradientStopSpec[]): unknown {
+    const boxUnits = this.usesBoxUnits();
+    const read = (name: string, fallback: SvgProperty | string, axis?: string) => {
+      const attribute = this.gradientAttribute(
+        name,
+        "string" === typeof fallback ? fallback : (fallback.value as string),
+      );
+      return boxUnits ? attribute.numValue() : attribute.toPixels(axis);
+    };
+    const cx = read("cx", "50%", "x");
+    const cy = read("cy", "50%", "y");
+    const radius = read("r", "50%");
+    if (!(radius > 0)) return null;
+    let fx = read("fx", this.gradientAttribute("cx", "50%"), "x") - cx;
+    let fy = read("fy", this.gradientAttribute("cy", "50%"), "y") - cy;
+    // A focus outside the circle lies on its edge.
+    const distance = Math.sqrt(fx * fx + fy * fy);
+    if (distance > radius) {
+      fx *= radius / distance;
+      fy *= radius / distance;
+    }
+    const m = toUnit.getMatrix() as [number, number, number, number, number, number];
+    const factor = Math.sqrt(m[0] * m[0] + m[1] * m[1]);
+    const center = toUnit.mapPoint(new Point(cx, cy));
+    const x = center.getX();
+    const y = center.getY();
+    const shape = new Transform(1, 0, 0, 1, -x, -y)
+      .multiplied(new Transform(m[0] / factor, m[1] / factor, m[2] / factor, m[3] / factor, 0, 0))
+      .multiplied(new Transform(1, 0, 0, 1, x, y));
+    return new RadialGradient(
+      stops,
+      radius * factor,
+      x + fx * factor,
+      y + fy * factor,
+      x,
+      y,
+      shape.isIdentity() ? null : shape,
+    );
   }
 }
 
@@ -2078,6 +2042,29 @@ export class SvgTextElementBase extends SvgPromiseCapability {
       }
       this.resolve();
     }
+  }
+
+  /** A part of a text fades with the text it's in, since each part is a node of its own. */
+  override ownOpacity(): number | null {
+    const own = super.ownOpacity();
+    const parent = this.parent instanceof SvgTextElementBase ? this.parent : null;
+    // SvgText copies its attributes to its parts, so an equal one is the same.
+    if (!parent || this.attribute("opacity") === parent.attribute("opacity")) {
+      return own ?? (parent ? parent.ownOpacity() : null);
+    }
+    const outer = parent.ownOpacity();
+    return null === own || null === outer ? (own ?? outer) : own * outer;
+  }
+
+  override getPaintBox(): SvgBounds | null {
+    return this.bbox
+      ? new SvgBounds(
+          this.bbox.getX(),
+          this.bbox.getY(),
+          this.bbox.getWidth(),
+          this.bbox.getHeight(),
+        )
+      : this.getAbsoluteBoundingBox();
   }
 
   /** The text's box, with its width as the height too (QUESTIONS.md "SVG import text box"). */
@@ -2525,6 +2512,12 @@ export class SvgImage extends SvgRect {
 }
 
 export class SvgG extends SvgRenderedElementBase {
+  /** Inkscape keeps the name its layers panel shows apart from the id. */
+  protected override nodeName(): PropertyValue {
+    const label = this.attribute("inkscape:label");
+    return label.hasValue() ? label.value : super.nodeName();
+  }
+
   override createSceneNode(): ImportNode | null {
     return importNode(new Group());
   }
@@ -2900,53 +2893,74 @@ export class SvgMask extends SvgElementBase {
 
 /**
  * svg.Element.clipPath: the clip path's shapes (their own nodes, without
- * children) in the clipped element's transform, merged into one path
- * without style. clipPathUnits are ignored.
+ * children) in the clipped element's transform, joined into one path
+ * without style. Each shape is filled by its own clip-rule and an element
+ * shows wherever one of them covers it. The old code read fill-rule and ran
+ * all the outlines together, so overlapping shapes cut holes into each other
+ * (BUGS-FIXED.md "BUG-181 Clip paths ignore clip-rule and cut out where their
+ * shapes overlap").
  */
 export class SvgClipPath extends SvgElementBase {
-  getPath(context: SceneContext): ImportNode | null {
-    const nodes: ImportNode[] = [];
+  /** `element` is the clipped element, whose box objectBoundingBox units refer to. */
+  getPath(context: SceneContext, element: SvgRenderedElementBase): ImportNode | null {
+    const shapes: ImportNode[] = [];
+    const transform = this.contentTransform(context, element);
     for (const child of this.children) {
-      const node = child.createSceneNode() as ImportNode | null;
-      if (node) {
-        const childContext: SceneContext = { transform: context.transform || new Transform() };
-        child.setSceneContext(childContext, node);
-        child.clearSceneContext(childContext, node);
-        nodes.push(node);
-      }
-    }
-    if (nodes && nodes.length) {
-      let path: ImportNode | null;
-      if (1 == nodes.length) {
-        path = nodes[0] as ImportNode;
-      } else {
-        const vertices = new VertexContainer();
-        const vertex = new Vertex();
-        const collect = (node: ImportNode) => {
-          if (node instanceof Group) {
-            for (let child = node.getFirstChild(); null != child; child = child.getNext()) {
-              collect(importNode(child));
-            }
-          } else {
-            for (node.rewindVertices(0); node.readVertex(vertex);) {
-              vertices.addVertex(vertex.command, vertex.x, vertex.y);
+      const node = child.createSceneNode();
+      // Texts (a list) can't clip.
+      if (!node || Array.isArray(node)) continue;
+      const childContext: SceneContext = { transform };
+      child.setSceneContext(childContext, node);
+      child.clearSceneContext(childContext, node);
+      const evenOdd = "evenodd" === child.style("clip-rule").value;
+      const collect = (shape: ImportNode) => {
+        if (shape instanceof Group) {
+          for (let inner = shape.getFirstChild(); null !== inner; inner = inner.getNext()) {
+            collect(importNode(inner));
+          }
+        } else if (shape.hasMixin(VertexSource)) {
+          if (shape instanceof PathBase || shape instanceof CompoundPath) {
+            importNode(shape).setProperty("evenodd", evenOdd);
+            if (shape instanceof CompoundPath) {
+              for (
+                let path = importNode(shape).getPaths().getFirstChild();
+                null !== path;
+                path = path.getNext()
+              ) {
+                path.setProperty("evenodd", evenOdd);
+              }
             }
           }
-        };
-        for (const node of nodes) collect(node);
-        const merged = PathUtil.createPathFromVertexSource(vertices, false, true) as
-          Path | CompoundPath | null;
-        path = merged ? importNode(merged) : null;
-      }
-      if (path) {
-        if (path.hasMixin(Stylable)) {
-          const layers = path.getPaintLayers();
-          if (layers) layers.clearLayers();
+          shapes.push(shape);
         }
-        return path;
-      }
+      };
+      collect(node);
     }
-    return null;
+    if (!shapes.length) return null;
+    const path = 1 === shapes.length ? (shapes[0] as ImportNode) : uniteShapes(shapes);
+    if (path && path.hasMixin(Stylable)) {
+      const layers = path.getPaintLayers();
+      if (layers) layers.clearLayers();
+    }
+    return path;
+  }
+
+  /** The transform of the shapes: the clip path's own and its units, then the element's. */
+  private contentTransform(context: SceneContext, element: SvgRenderedElementBase): Transform {
+    const own: SceneContext = { transform: new Transform() };
+    if (this.attribute("transform").hasValue()) {
+      new SvgTransform(this.svg, this.attribute("transform").value as string).apply(own);
+    }
+    let transform = own.transform;
+    // The box of a group isn't known before its children are built.
+    if (
+      "objectBoundingBox" === this.attribute("clipPathUnits").value &&
+      !(element instanceof SvgG)
+    ) {
+      const box = element.getBoundingBox();
+      if (box) transform = transform.multiplied(unitSquareTo(box));
+    }
+    return transform.multiplied(context.transform || new Transform());
   }
 
   override toScene(): SceneResult {
@@ -2958,34 +2972,94 @@ export class SvgClipPath extends SvgElementBase {
   }
 }
 
+/** One path that covers what any of the shapes covers. */
+function uniteShapes(shapes: ImportNode[]): ImportNode | null {
+  const isEvenOdd = (shape: ImportNode) =>
+    (shape instanceof PathBase || shape instanceof CompoundPath) &&
+    !!importNode(shape).getProperty("evenodd");
+  // Outlines without holes only need to run the same way round to add up.
+  if (shapes.every((shape) => !(shape instanceof CompoundPath) && !isEvenOdd(shape))) {
+    const outlines = shapes.map((shape) => PathUtil.makeClockWise(shape as never) as VertexReader);
+    return joinedPath(outlines, false);
+  }
+  let parts: VertexReader[] = [];
+  for (const shape of shapes) {
+    let added = shape as unknown as VertexReader;
+    const apart: VertexReader[] = [];
+    for (const part of parts) {
+      const united = overlaps(part, added) ? unitedOutlines(part, added) : null;
+      if (united) added = united;
+      else apart.push(part);
+    }
+    parts = apart.concat(added);
+  }
+  return joinedPath(parts, true);
+}
+
+/** The sources' outlines as one path. */
+function joinedPath(sources: VertexReader[], evenOdd: boolean): ImportNode | null {
+  const path = PathUtil.createPathFromVertexSource(
+    VertexContainer.mergeVertexSources(sources),
+    false,
+    true,
+  ) as Path | CompoundPath | null;
+  if (!path) return null;
+  const node = importNode(path);
+  node.setProperty("evenodd", evenOdd);
+  return node;
+}
+
+/** Whether the boxes of two sources touch. */
+function overlaps(a: VertexReader, b: VertexReader): boolean {
+  const boxOf = (source: VertexReader): SvgBounds => {
+    const bounds = new SvgBounds();
+    const vertex = new Vertex();
+    // Control points count too, which only makes the box larger.
+    for (source.rewindVertices(0); source.readVertex(vertex);) {
+      if (vertex.command !== Vertex.Command.Close) bounds.expand(new SvgPoint(vertex.x, vertex.y));
+    }
+    return bounds;
+  };
+  const first = boxOf(a);
+  const second = boxOf(b);
+  return (
+    first._x0 <= second._x1 &&
+    second._x0 <= first._x1 &&
+    first._y0 <= second._y1 &&
+    second._y0 <= first._y1
+  );
+}
+
+/** The union of two sources, or null when it can't be computed. */
+function unitedOutlines(a: VertexReader, b: VertexReader): VertexReader | null {
+  const operation = new VertexPolyBoolean(
+    VertexPolyBoolean.PIP_CHECK_ODDEVEN,
+    VertexPolyBoolean.AUTO_MAX_PASSTHROUGH,
+  );
+  if (!operation.initializeSources(a, b)) return null;
+  const result = operation.clipOp(VertexPolyBoolean.OR);
+  const sources = result ? result.filter((source): source is VertexReader => !!source) : [];
+  return sources.length ? VertexContainer.mergeVertexSources(sources) : null;
+}
+
 /**
- * svg.Element.filter. With x, y, width and height set, the element is
- * first resized to them (width read along y and height along x). An
- * offset and blur followed by a composite or blend become one drop
- * shadow; otherwise every primitive applies itself (blur and drop
- * shadow add effects, the canvas-only ones do nothing or throw).
+ * svg.Element.filter. An offset and blur followed by a composite or blend
+ * become one drop shadow; otherwise every primitive applies itself (blur and
+ * drop shadow add effects, the canvas-only ones do nothing or throw). The
+ * filter region (x, y, width, height) only says how far the effect may reach;
+ * the old code resized the element to it (BUGS-FIXED.md "BUG-182 A filter
+ * region resizes the element").
  */
 export class SvgFilter extends SvgElementBase {
   apply(context: SceneContext, element: SvgElementBase, node: ImportNode): void {
-    if (
-      ["x", "y", "height", "width"].every(
-        (name) => this.attributes[name] && this.attributes[name].hasValue(),
-      )
-    ) {
-      const region = {
-        x: this.attribute("x").toPixels("x"),
-        y: this.attribute("y").toPixels("y"),
-        width: this.attribute("width").toPixels("y"),
-        height: this.attribute("height").toPixels("x"),
-      };
-      if (null === node.getGeometryBBox()) {
-        if (node instanceof Group) {
-          node.setProperty("frm", new Rect(region.x, region.y, region.width, region.height));
-        }
-      } else if (node.hasMixin(ElementTransform)) {
-        node.setBounds(region.x, region.y, region.width, region.height);
-      }
+    // Effects count in page units, the filter in those of the element, with
+    // its transform (BUGS-FIXED.md "BUG-183 Blurs and shadows ignore the
+    // scale of the SVG").
+    const units: SceneContext = { transform: new Transform() };
+    if (element.attribute("transform").hasValue()) {
+      new SvgTransform(this.svg, element.attribute("transform").value as string).apply(units);
     }
+    units.transform = units.transform.multiplied(context.transform);
     const filterValue = element.style("filter").value;
     element.style("filter").value = "";
     let extraX = 0;
@@ -3030,12 +3104,13 @@ export class SvgFilter extends SvgElementBase {
           ) as SvgFeFlood | null;
           const shadow = new DropShadowEffect();
           // Without a blur this throws, as before.
-          shadow.setProperty(
-            "r",
-            SvgUtil.stdDeviationToPixel((blur as SvgFeGaussianBlur).blurRadius),
+          setShadowGeometry(
+            shadow,
+            units.transform,
+            (blur as SvgFeGaussianBlur).blurRadius,
+            (offset as SvgFeOffset).dx,
+            (offset as SvgFeOffset).dy,
           );
-          shadow.setProperty("x", (offset as SvgFeOffset).dx);
-          shadow.setProperty("y", (offset as SvgFeOffset).dy);
           if (flood) {
             shadow.setProperty("pat", flood.floodColor);
             shadow.setProperty("opc", flood.floodOpacity);
@@ -3045,11 +3120,26 @@ export class SvgFilter extends SvgElementBase {
       }
     } else {
       for (const child of this.children) {
-        if (hasApply(child)) child.apply(context, node, extraX, extraY);
+        if (hasApply(child)) child.apply(units, node, extraX, extraY);
       }
     }
     element.style("filter", true).value = filterValue;
   }
+}
+
+/** Blur radius and offset of a shadow, from filter units to page units. */
+function setShadowGeometry(
+  shadow: DropShadowEffect,
+  units: Transform,
+  deviation: number,
+  dx: number,
+  dy: number,
+): void {
+  const origin = units.mapPoint(new Point(0, 0));
+  const offset = units.mapPoint(new Point(dx, dy));
+  shadow.setProperty("r", SvgUtil.stdDeviationToPixel(deviation * units.getScaleFactor()));
+  shadow.setProperty("x", offset.getX() - origin.getX());
+  shadow.setProperty("y", offset.getY() - origin.getY());
 }
 
 /** Filter primitives canvg drew on the canvas; as scene filters they do nothing. */
@@ -3134,14 +3224,12 @@ export class SvgFeDropShadow extends SvgElementBase {
     [this.floodColor, this.floodOpacity] = floodOf(this);
   }
 
-  apply(_context: SceneContext, node: ImportNode): void {
+  apply(units: SceneContext, node: ImportNode): void {
     if (node.hasMixin(Stylable)) {
       const effects = node.getEffects();
       if (effects) {
         const shadow = new DropShadowEffect();
-        shadow.setProperty("r", SvgUtil.stdDeviationToPixel(this.blurRadius));
-        shadow.setProperty("x", this.dx);
-        shadow.setProperty("y", this.dy);
+        setShadowGeometry(shadow, units.transform, this.blurRadius, this.dx, this.dy);
         shadow.setProperty("pat", this.floodColor);
         shadow.setProperty("opc", this.floodOpacity);
         effects.appendChild(importNode(shadow));
@@ -3151,9 +3239,10 @@ export class SvgFeDropShadow extends SvgElementBase {
 }
 
 /**
- * svg.Element.feGaussianBlur: a blur effect. When the blur in pixels is
- * bigger than the element (in the parent's transform), the radius is
- * the deviation divided by the pixel rate instead.
+ * svg.Element.feGaussianBlur: a blur effect. The old code made the blur
+ * weaker when it was wider than the element, so thin and small shapes stayed
+ * sharp (BUGS-FIXED.md "BUG-183 Blurs and shadows ignore the scale of the
+ * SVG").
  */
 export class SvgFeGaussianBlur extends SvgElementBase {
   blurRadius: number;
@@ -3165,20 +3254,15 @@ export class SvgFeGaussianBlur extends SvgElementBase {
     this.extraFilterDistance = this.blurRadius;
   }
 
-  apply(context: SceneContext, node: ImportNode): void {
+  apply(units: SceneContext, node: ImportNode): void {
     if (node.hasMixin(Stylable)) {
       const effects = node.getEffects();
       if (effects) {
         const blur = new BlurEffect();
-        let radius = SvgUtil.stdDeviationToPixel(this.blurRadius);
-        let bbox = node.getGeometryBBox();
-        if (bbox) {
-          if (context.transform) bbox = context.transform.mapRect(bbox);
-          if (radius > bbox.getWidth() || radius > bbox.getHeight()) {
-            radius = SvgUtil.pixelToStdDeviation(this.blurRadius);
-          }
-        }
-        blur.setProperty("r", radius);
+        blur.setProperty(
+          "r",
+          SvgUtil.stdDeviationToPixel(this.blurRadius * units.transform.getScaleFactor()),
+        );
         effects.appendChild(importNode(blur));
       }
     }

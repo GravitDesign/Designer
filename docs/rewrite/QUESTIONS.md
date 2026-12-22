@@ -975,7 +975,7 @@ What it does: a nested `<svg>` becomes a group whose x, y and viewBox fit go int
 
 Why it's unclear: a style or name on the nested svg is lost, although its children inherit the style through canvg's lookup; it may be on purpose (the outer svg is handled the same way) or an oversight.
 
-Kept. Pinned by the io-import-svg/structure-svg and io-import-svg/viewbox-aspect-svg parity scenarios.
+Kept. Pinned by the io-import-svg/structure-svg and io-import-svg/viewbox-aspect-svg parity scenarios. The transform itself was wrong for a scaled viewBox and is fixed (BUG-185); the opacity goes on the group now (BUG-180).
 
 ## Q-079 SVG import switch
 

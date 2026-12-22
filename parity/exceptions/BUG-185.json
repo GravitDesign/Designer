@@ -1,0 +1,14 @@
+{
+  "bug": "BUG-185",
+  "why": "A viewBox is moved, scaled and aligned in that order inside its parent, and a nested svg no longer leaves its view port behind. The old app moved a scaled viewBox by unscaled amounts.",
+  "scenarios": [
+    "import-export/import/drop/svg-structure.svg",
+    "import-export/import/drop/svg-structure.svg.doc",
+    "import-export/import/open/svg-structure.svg",
+    "import-export/import/open/svg-structure.svg.render",
+    "io-import-svg/structure-svg",
+    "io-import-svg/structure-svg-into-group",
+    "io-import-svg/viewbox-aspect-svg"
+  ],
+  "pending": []
+}

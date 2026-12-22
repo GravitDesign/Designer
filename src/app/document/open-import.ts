@@ -137,6 +137,20 @@ function fakeUnresolvedTexts(root: Node & ContainerApi): void {
 }
 
 /**
+ * Whether a group's own look would be lost without the group: its opacity,
+ * or effects over several children. The old code always put the children on
+ * the page by themselves (BUGS-FIXED.md "BUG-180 The opacity of a group
+ * applies again to its children").
+ */
+function fadesAsWhole(group: Group): boolean {
+  const effects = asImported(group).getEffects() as (Node & ContainerApi) | null;
+  return (
+    1 !== group.getProperty("_stop") ||
+    (!!effects && effects.getChildren().length > 0 && group.getChildren().length > 1)
+  );
+}
+
+/**
  * GDocument.load for every extension but .gvdesign. `extension` is the
  * storage item's (upper case).
  */
@@ -168,7 +182,7 @@ export function openImportedFile(
             const page = scene.getActivePage() as Page;
             let box: Rect | null = null;
             const kept: Node[] = [];
-            if (result instanceof Group) {
+            if (result instanceof Group && !fadesAsWhole(result)) {
               const single = 1 === result.getChildren().length;
               let last: ImportedNode | null = null;
               beginPageUpdates(scene);

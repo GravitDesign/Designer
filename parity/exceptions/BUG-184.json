@@ -1,0 +1,6 @@
+{
+  "bug": "BUG-184",
+  "why": "Without width and height the page has the viewBox's own width and height, with one of them the other follows. No recorded fixture has such a viewBox.",
+  "scenarios": [],
+  "pending": []
+}
