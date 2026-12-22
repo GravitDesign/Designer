@@ -1,0 +1,13 @@
+{
+  "bug": "BUG-196",
+  "why": "Filters are read by how their primitives are connected, so drop shadows, inner shadows, blurs, glows and color changes are told apart. The old app went by which primitives there were.",
+  "scenarios": [
+    "import-export/import/open/svg-clip-mask-filter.svg",
+    "import-export/import/open/svg-clip-mask-filter.svg.render",
+    "io-import-svg/clip-mask-filter-svg",
+    "io-import-svg/color-matrix-svg",
+    "io-import-svg/filters-svg",
+    "io-import-svg/roundtrip-effects-plain-svg"
+  ],
+  "pending": []
+}

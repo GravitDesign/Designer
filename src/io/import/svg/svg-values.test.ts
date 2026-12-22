@@ -160,13 +160,6 @@ describe("SvgProperty", () => {
     expect(new SvgProperty(ctx, "fill", "a").getDefinition()).toBe(target);
     expect(new SvgProperty(ctx, "fill", "url(#b)").getDefinition()).toBeUndefined();
   });
-
-  it("puts stop-opacity into the color as rgba", () => {
-    const color = new SvgProperty(context(), "stop-color", "#ff0");
-    const opacity = new SvgProperty(context(), "stop-opacity", "0.5");
-    expect(color.addOpacity(opacity).value).toBe("rgba(255, 255, 0, 0.5)");
-    expect(color.addOpacity(new SvgProperty(context(), "o", "")).value).toBe("#ff0");
-  });
 });
 
 describe("SvgBounds", () => {

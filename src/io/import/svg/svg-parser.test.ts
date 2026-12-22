@@ -14,8 +14,8 @@ import { Rectangle } from "../../../engine/scene/rectangle.ts";
 import { FontManager } from "../../../engine/text/fonts/font-manager.ts";
 import { SvgUtil } from "../../export/svg/svg-util.ts";
 import recorded from "./__fixtures__/svg-values.recorded.json" with { type: "json" };
+import { parseSvgColor } from "./svg-color.ts";
 import { SVGImport, type SvgImportInfo } from "./svg-import.ts";
-import type { SvgTspan } from "./svg-parser.ts";
 import {
   pathTokens,
   SvgFontFace,
@@ -330,9 +330,34 @@ describe("clip path import (BUG-181)", () => {
     expect(node.getGeometryBBox()?.getHeight()).toBeCloseTo(50);
   });
 
-  it("imports an element clipped by a text", async () => {
-    const node = await clip([el("text", { x: "1", y: "9" }, [text("A")])]);
-    expect(node).toBeInstanceOf(Rectangle);
+  it("clips by a clip path that is clipped itself, and by a moved use (BUG-198)", async () => {
+    const node = await importContent([
+      el("path", { id: "p", d: "M0 0h30v30h-30z" }),
+      el("clipPath", { id: "a", "clip-path": "url(#b)" }, [el("use", { href: "#p", x: "20" })]),
+      el("clipPath", { id: "b" }, [el("circle", { cx: "30", cy: "20", r: "10" })]),
+      el("rect", { width: "100", height: "50", "clip-path": "url(#a)" }),
+    ]);
+    const outer = node.getChildren()[1] as ImportNode;
+    expect(outer).toBeInstanceOf(Ellipse);
+    const inner = outer.getFirstChild() as ImportNode;
+    expect(inner.getGeometryBBox()?.getX()).toBeCloseTo(20);
+    expect(inner.getFirstChild()?.getFirstChild ? inner.getChildren().length : 0).toBeGreaterThan(
+      0,
+    );
+  });
+
+  it("reads the box of a clipped group for objectBoundingBox units (BUG-198)", async () => {
+    const node = await importContent([
+      el("clipPath", { id: "a", clipPathUnits: "objectBoundingBox" }, [
+        el("rect", { width: ".5", height: "1" }),
+      ]),
+      el("g", { "clip-path": "url(#a)", transform: "translate(5 0)" }, [
+        el("rect", { x: "10", width: "20", height: "10" }),
+        el("rect", { x: "30", width: "20", height: "10" }),
+      ]),
+    ]);
+    const box = node.getGeometryBBox();
+    expect([box?.getX(), box?.getWidth(), box?.getHeight()]).toEqual([15, 20, 10]);
   });
 });
 
@@ -384,6 +409,275 @@ describe("size and names", () => {
   });
 });
 
+describe("style sheets (BUG-187)", () => {
+  const fills = async (css: string, content: SvgDomNode[]) => {
+    const node = await importContent([
+      ...content,
+      el("style", {}, [text(css)]),
+      el("circle", { r: "1" }),
+    ]);
+    const colors: string[] = [];
+    const walk = (item: ImportNode) => {
+      if (item instanceof Rectangle) {
+        const fill = item.getPaintLayers()?.getFillLayers()[0] as unknown as ImportNode;
+        colors.push(Pattern.serialize(fill.getProperty("_pt") as Pattern) as string);
+      } else if (item instanceof Group) importChildren(item).forEach(walk);
+    };
+    walk(node);
+    return colors;
+  };
+  const importChildren = (group: Group) => group.getChildren() as unknown as ImportNode[];
+  const rect = (attrs: Record<string, string> = {}) =>
+    el("rect", { width: "9", height: "9", ...attrs });
+
+  it("matches combinators, attributes and rules after the element", async () => {
+    const css =
+      "g .c { fill: #010000 } g > rect + rect { fill: #020000 } [data-k='a b'] { fill: #030000 }";
+    expect(
+      await fills(css, [
+        rect({ class: "c" }),
+        el("g", {}, [el("g", {}, [rect({ class: "c" })]), rect({ "data-k": "a b" }), rect()]),
+      ]),
+    ).toEqual(["C#[0,0,0]", "C#[1,0,0]", "C#[3,0,0]", "C#[2,0,0]"]);
+  });
+
+  it("lets weight, then order, then !important decide", async () => {
+    const css =
+      ".b { fill: #010000 } .a { fill: #020000 } rect.b { fill: #030000 } #i { fill: #040000 }" +
+      ".w { fill: #050000 !important }";
+    expect(
+      await fills(css, [
+        rect({ class: "a b" }),
+        rect({ class: "a", id: "i" }),
+        rect({ class: "w", id: "i", style: "fill: #fff" }),
+        rect({ class: "a", style: "fill: #060000" }),
+      ]),
+    ).toEqual(["C#[3,0,0]", "C#[4,0,0]", "C#[5,0,0]", "C#[6,0,0]"]);
+  });
+
+  it("skips colors it can't read and rules for print and dark mode", async () => {
+    const css =
+      ".a { fill: #010000; fill: lab(50% 40 59) } @media print { .a { fill: #020000 } }" +
+      "@media (prefers-color-scheme: dark) { .a { fill: #030000 } } .a:hover { fill: #040000 }";
+    expect(await fills(css, [rect({ class: "a" })])).toEqual(["C#[1,0,0]"]);
+  });
+});
+
+describe("colors (BUG-188)", () => {
+  const color = (value: string) => {
+    const parsed = parseSvgColor(value);
+    return parsed && [...parsed[0].toScreen(false).slice(0, 3), +parsed[1].toFixed(2)];
+  };
+
+  it("reads the forms without commas and with alpha", () => {
+    expect(color("rgb(255 0 0 / 50%)")).toEqual([255, 0, 0, 0.5]);
+    expect(color("hsl(120deg 50% 50%)")).toEqual([64, 191, 64, 1]);
+    expect(color("#f008")).toEqual([255, 0, 0, 0.53]);
+    expect(color("#ff000080")).toEqual([255, 0, 0, 0.5]);
+    expect(color("RebeccaPurple")).toEqual([102, 51, 153, 1]);
+    expect(color("rgb(1,2,3)")).toEqual([1, 2, 3, 1]);
+    expect(color("color(display-p3 1 1 1 / .5)")).toEqual([255, 255, 255, 0.5]);
+    expect(color("rgb(1 2)")).toBeNull();
+    expect(color("nonsense")).toBeNull();
+  });
+
+  it("uses the color after a gradient that isn't there", async () => {
+    const fill = async (value: string) => {
+      const rect = await importContent([el("rect", { width: "9", height: "9", fill: value })]);
+      const layer = rect.getPaintLayers()?.getFillLayers()[0];
+      return layer?.getProperty("_vs")
+        ? Pattern.serialize(layer.getProperty("_pt") as Pattern)
+        : null;
+    };
+    expect(await fill("url(#none) #0af")).toBe("C#[0,170,255]");
+    expect(await fill("url(#none)")).toBeNull();
+  });
+});
+
+describe("border import (BUG-189)", () => {
+  const border = async (attrs: Record<string, string>, transform = "scale(1)") => {
+    const path = await importContent([
+      el("g", { transform }, [el("path", { d: "M0 0h50v9", stroke: "#000", ...attrs })]),
+    ]);
+    return (path.getFirstChild() ?? path).getPaintLayers()?.getBorderLayers()[0] as ImportNode;
+  };
+
+  it("takes dashes from the style, all of them, at the border's scale", async () => {
+    const dashes = async (attrs: Record<string, string>, transform?: string) =>
+      (await border(attrs, transform)).getProperty("_bds");
+    expect(await dashes({ style: "stroke-dasharray: 1 2,3  4 5 6" })).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(await dashes({ "stroke-dasharray": "1 2" }, "scale(2)")).toEqual([2, 4]);
+    expect(await dashes({ "stroke-dasharray": "none" })).toBeNull();
+  });
+
+  it("starts the pattern at the dash offset", async () => {
+    /** Whether the pattern is on at `at`. */
+    const isOn = (dashes: number[], at: number) => {
+      let rest = at % dashes.reduce((a, b) => a + b);
+      let i = 0;
+      while (rest >= (dashes[i] as number)) rest -= dashes[i++] as number;
+      return i % 2 === 0;
+    };
+    for (const offset of [3, 10, 12, 25, -4]) {
+      const dashes = (
+        await border({ "stroke-dasharray": "10 5 2", "stroke-dashoffset": String(offset) })
+      ).getProperty("_bds") as number[];
+      expect(dashes.length % 2).toBe(0);
+      for (let at = 0.5; at < 40; at++) {
+        expect(isOn(dashes, at), `${offset} at ${at}`).toBe(
+          isOn([10, 5, 2, 10, 5, 2], at + offset + 34),
+        );
+      }
+    }
+  });
+
+  it("outlines a border that is stretched one way only", async () => {
+    const node = await importContent([
+      el("g", { transform: "scale(3 1)" }, [
+        el("path", { d: "M0 0V20", stroke: "#f00", "stroke-width": "4" }),
+      ]),
+    ]);
+    const outline = (node.getFirstChild() as ImportNode).getChildren()[1] as ImportNode;
+    expect(outline.getGeometryBBox()?.getWidth()).toBeCloseTo(12);
+    expect(outline.getGeometryBBox()?.getHeight()).toBeCloseTo(20);
+  });
+});
+
+describe("transform lists (BUG-190)", () => {
+  it("hides what is scaled to nothing", async () => {
+    const node = await importContent([
+      el("rect", { width: "9", height: "9", transform: "scale(0)" }),
+    ]);
+    expect(node.getProperty("vis")).toBe(false);
+  });
+});
+
+describe("use and symbol (BUG-191)", () => {
+  const box = (node: ImportNode | null | undefined) => {
+    const rect = node?.getGeometryBBox();
+    return (
+      rect &&
+      [rect.getX(), rect.getY(), rect.getWidth(), rect.getHeight()].map((n) => +n.toFixed(3))
+    );
+  };
+  const square = (attrs: Record<string, string> = {}) =>
+    el("rect", { width: "10", height: "10", ...attrs });
+
+  it("moves everything in a copied group", async () => {
+    const node = await importContent([
+      el("defs", {}, [el("g", { id: "g" }, [square(), square({ x: "20" })])]),
+      el("use", { href: "#g", x: "5", y: "6" }),
+      el("use", { href: "#g", transform: "translate(50 0) scale(2)" }),
+    ]);
+    const [first, second] = node.getChildren();
+    expect(first?.getChildren().map(box)).toEqual([
+      [5, 6, 10, 10],
+      [25, 6, 10, 10],
+    ]);
+    expect(second?.getChildren().map(box)).toEqual([
+      [50, 0, 20, 20],
+      [90, 0, 20, 20],
+    ]);
+  });
+
+  it("fits a symbol's viewBox into the use and doesn't draw the symbol itself", async () => {
+    const node = await importContent([
+      el("symbol", { id: "s", viewBox: "0 0 20 20" }, [square(), square({ x: "10", y: "10" })]),
+      el("use", { href: "#s", x: "100", width: "40", height: "40" }),
+    ]);
+    expect(node.getChildren().map(box)).toEqual([
+      [100, 0, 20, 20],
+      [120, 20, 20, 20],
+    ]);
+  });
+
+  it("ignores a group that uses itself", async () => {
+    const node = await importContent([el("g", { id: "g" }, [square(), el("use", { href: "#g" })])]);
+    expect(node.getChildren()).toHaveLength(2);
+  });
+});
+
+describe("mask import (BUG-193)", () => {
+  const masked = (shapes: SvgDomNode[], attrs: Record<string, string> = {}) =>
+    importContent([
+      el("mask", { id: "m", ...attrs }, shapes),
+      el("rect", { width: "100", height: "50", fill: "#f00", mask: "url(#m)" }),
+    ]);
+  const cover = (fill: string, attrs: Record<string, string> = {}) =>
+    el("rect", { width: "30", height: "30", fill, ...attrs });
+
+  it("keeps an outline for black and white", async () => {
+    const node = await masked([
+      cover("#fff"),
+      cover("#fff", { x: "20" }),
+      cover("#000", { x: "40", y: "-5", height: "40" }),
+    ]);
+    expect(node).not.toBeInstanceOf(Group);
+    expect(node.getGeometryBBox()?.getWidth()).toBeCloseTo(40);
+    expect(node.getChildren().some((child) => (child as unknown) instanceof Rectangle)).toBe(true);
+  });
+
+  it("turns grays into the alpha of a mask layer", async () => {
+    const node = await masked([cover("#fff"), cover("#808080")]);
+    const layer = node.getChildren()[1] as ImportNode;
+    expect(layer.getProperty("_sbl")).toBe("m");
+    const [white, eraser, gray] = layer.getChildren() as [ImportNode, ImportNode, ImportNode];
+    const opacity = (item: ImportNode) =>
+      item.getPaintLayers()?.getFillLayers()[0]?.getProperty("_op");
+    expect(opacity(white)).toBeCloseTo(1);
+    expect(eraser.getProperty("_sbl")).toBe("!m");
+    expect(opacity(gray)).toBeCloseTo(0.5, 1);
+  });
+
+  it("goes by alpha for mask-type: alpha, and hides everything without white", async () => {
+    expect(await masked([cover("#333")], { "mask-type": "alpha" })).toBeInstanceOf(Rectangle);
+    expect((await masked([cover("#000")])).getProperty("vis")).toBe(false);
+  });
+});
+
+describe("marker import (BUG-194)", () => {
+  it("puts markers along the path, turned with it and scaled with its width", async () => {
+    const marker = el("marker", { id: "m", refX: "1", refY: "1", orient: "auto" }, [
+      el("rect", { width: "4", height: "2" }),
+    ]);
+    const node = await importContent([
+      marker,
+      el("path", {
+        id: "line",
+        opacity: ".5",
+        d: "M0 0H50V40",
+        "stroke-width": "2",
+        "marker-start": "url(#m)",
+        "marker-end": "url(#m)",
+      }),
+    ]);
+    expect([node.getProperty("name"), node.getProperty("_stop")]).toEqual(["line", 0.5]);
+    const boxes = node
+      .getChildren()
+      .slice(1)
+      .map((child) => {
+        const box = child.getGeometryBBox();
+        return [box?.getX(), box?.getY(), box?.getWidth(), box?.getHeight()].map((n) =>
+          Math.round(n as number),
+        );
+      });
+    expect(boxes).toEqual([
+      [-2, -2, 8, 4],
+      [48, 38, 4, 8],
+    ]);
+  });
+});
+
+it("imports blend modes (BUG-195)", async () => {
+  const group = await importContent([
+    el("g", { style: "mix-blend-mode: multiply" }, [
+      el("rect", { width: "9", height: "9", style: "mix-blend-mode: plus-lighter" }),
+    ]),
+  ]);
+  expect(group.getProperty("_sbl")).toBe("multiply");
+  expect(group.getFirstChild()?.getProperty("_sbl")).toBe("normal");
+});
+
 describe("SvgParser elements", () => {
   it("builds canvg's element classes by local name without dashes", () => {
     const svg = parser();
@@ -412,16 +706,6 @@ describe("SvgParser elements", () => {
     expect(rect?.style("stroke-width").value).toBe("3");
     expect(circle?.style("fill").value).toBe("blue");
     expect(circle?.style("fill", false, true).value).toBe("");
-  });
-
-  it("appends a text node after a tspan to that tspan (old quirk)", () => {
-    const svg = parser();
-    const element = svg.CreateElement(
-      el("text", { x: "1" }, [text("Bold "), el("tspan", {}, [text("italic")]), text(" end")]),
-    );
-    expect(element.children.map((c) => (c as SvgTspan).text)).toEqual(["Bold ", "italic end"]);
-    // The text node's tspan takes the text element's attributes.
-    expect(element.children[0]?.attribute("x").value).toBe("1");
   });
 
   it("drops <title> children and registers elements by id once", () => {
@@ -605,6 +889,30 @@ describe("BUG-006: element names that are built-in object members", () => {
 });
 
 describe("SvgImage", () => {
+  it("fits the picture by preserveAspectRatio or its own size (BUG-192)", () => {
+    const place = (attrs: Record<string, string>) => {
+      const element = parser().CreateElement(el("image", { href: "a.png", ...attrs }));
+      const image = element.createSceneNode() as unknown as Image;
+      image.setProperties(["iw", "ih"], [40, 20]);
+      (image as unknown as { _status: number })._status = Image.ImageStatus.Loaded;
+      image.trigger(new Image.StatusEvent(image, Image.ImageStatus.Loaded));
+      return image;
+    };
+    const matrix = (attrs: Record<string, string>) =>
+      (place(attrs).getProperty("trf") as Transform).getMatrix();
+    const box = { width: "80", height: "80" };
+    expect(matrix(box)).toEqual([2, 0, 0, 2, 0, 20]);
+    expect(matrix({ ...box, preserveAspectRatio: "none" })).toEqual([2, 0, 0, 4, 0, 0]);
+    expect(matrix({ ...box, preserveAspectRatio: "xMinYMax" })).toEqual([2, 0, 0, 2, 0, 40]);
+    expect(matrix({ x: "5" })).toEqual([1, 0, 0, 1, 5, 0]);
+    expect(matrix({ height: "40" })).toEqual([2, 0, 0, 2, 0, 0]);
+    const cropped = place({ ...box, preserveAspectRatio: "xMaxYMid slice" });
+    expect((cropped.getProperty("trf") as Transform).getMatrix()).toEqual([4, 0, 0, 4, -80, 0]);
+    expect(["px", "py", "pw", "ph"].map((name) => cropped.getProperty(name))).toEqual([
+      20, 0, 20, 20,
+    ]);
+  });
+
   it("sizes the image once it has loaded and then stops listening (BUG-082)", () => {
     const element = parser().CreateElement(
       el("image", { "xlink:href": "a.png", x: "10", y: "20", width: "100", height: "50" }),
@@ -615,11 +923,12 @@ describe("SvgImage", () => {
       (image as unknown as { _status: number })._status = Image.ImageStatus.Loaded;
       image.trigger(new Image.StatusEvent(image, Image.ImageStatus.Loaded));
     };
+    // A square picture in the middle of 100 x 50.
     load(10, 10);
-    expect((image.getProperty("trf") as Transform).getMatrix()).toEqual([10, 0, 0, 5, 10, 20]);
+    expect((image.getProperty("trf") as Transform).getMatrix()).toEqual([5, 0, 0, 5, 35, 20]);
     // A later load (Replace Image) leaves the transform to whoever loads it.
     load(40, 20);
-    expect((image.getProperty("trf") as Transform).getMatrix()).toEqual([10, 0, 0, 5, 10, 20]);
+    expect((image.getProperty("trf") as Transform).getMatrix()).toEqual([5, 0, 0, 5, 35, 20]);
     expect(image.hasEventListeners(Image.StatusEvent)).toBe(false);
   });
 });

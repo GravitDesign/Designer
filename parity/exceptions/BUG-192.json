@@ -1,0 +1,6 @@
+{
+  "bug": "BUG-192",
+  "why": "An image is fitted into its width and height by preserveAspectRatio, or has the picture's own size without them. The old app stretched it.",
+  "scenarios": ["io-import-svg/images-svg-placed"],
+  "pending": []
+}

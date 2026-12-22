@@ -73,144 +73,218 @@
      "_tfi": 24
     },
     {
-     "@": "text",
+     "@": "group",
      "@id": "id10",
-     "#": "id11",
-     "ct": [
+     "$": [
       {
-       "text": "Bold ",
-       "fontWeight": 700,
-       "fontStyle": "normal",
-       "underline": false,
-       "strikeout": false,
-       "fontColor": "transparent",
-       "fontFamily": "Open Sans",
-       "fontSize": 18,
-       "align": "left",
-       "script": "normal",
-       "transformation": null,
-       "charSpacing": null,
-       "wordSpacing": null,
-       "lineSpacing": 1,
-       "paragraphSpacing": "0",
-       "paragraphIndent": 0,
-       "ligatures": false,
-       "langScript": "auto",
-       "variant": null,
-       "fractions": false,
-       "listDepth": 0,
-       "listMarker": null,
-       "stylisticSet": null,
-       "localizedForm": null
-      }
-     ],
-     "content": "[{\"text\":\"Bold \",\"fontWeight\":700,\"fontStyle\":\"normal\",\"underline\":false,\"strikeout\":false,\"fontColor\":\"transparent\",\"fontFamily\":\"Open Sans\",\"fontSize\":18,\"align\":\"left\",\"script\":\"normal\",\"transformation\":null,\"charSpacing\":null,\"wordSpacing\":null,\"lineSpacing\":1,\"paragraphSpacing\":\"0\",\"paragraphIndent\":0,\"ligatures\":false,\"langScript\":\"auto\",\"variant\":null,\"fractions\":false,\"listDepth\":0,\"listMarker\":null,\"stylisticSet\":null,\"localizedForm\":null}]",
-     "w": 142,
-     "h": 27.236,
-     "sc": true,
-     "trf": [
-      1,
-      0,
-      0,
-      1,
-      20,
-      60.7607421875
-     ],
-     "_layers": {
-      "@": "paintLayers",
-      "@id": "id12",
-      "$": [
-       {
-        "@": "fillPaintLayer",
+       "@": "text",
+       "@id": "id11",
+       "#": "id12",
+       "ct": [
+        {
+         "text": "Bold ",
+         "fontWeight": 700,
+         "fontStyle": "normal",
+         "underline": false,
+         "strikeout": false,
+         "fontColor": "transparent",
+         "fontFamily": "Open Sans",
+         "fontSize": 18,
+         "align": "left",
+         "script": "normal",
+         "transformation": null,
+         "charSpacing": null,
+         "wordSpacing": null,
+         "lineSpacing": 1,
+         "paragraphSpacing": "0",
+         "paragraphIndent": 0,
+         "ligatures": false,
+         "langScript": "auto",
+         "variant": null,
+         "fractions": false,
+         "listDepth": 0,
+         "listMarker": null,
+         "stylisticSet": null,
+         "localizedForm": null
+        }
+       ],
+       "content": "[{\"text\":\"Bold \",\"fontWeight\":700,\"fontStyle\":\"normal\",\"underline\":false,\"strikeout\":false,\"fontColor\":\"transparent\",\"fontFamily\":\"Open Sans\",\"fontSize\":18,\"align\":\"left\",\"script\":\"normal\",\"transformation\":null,\"charSpacing\":null,\"wordSpacing\":null,\"lineSpacing\":1,\"paragraphSpacing\":\"0\",\"paragraphIndent\":0,\"ligatures\":false,\"langScript\":\"auto\",\"variant\":null,\"fractions\":false,\"listDepth\":0,\"listMarker\":null,\"stylisticSet\":null,\"localizedForm\":null}]",
+       "w": 142,
+       "h": 27.236,
+       "sc": true,
+       "trf": [
+        1,
+        0,
+        0,
+        1,
+        20,
+        60.7607421875
+       ],
+       "_layers": {
+        "@": "paintLayers",
         "@id": "id13",
-        "_pt": "C#[170,0,0]"
+        "$": [
+         {
+          "@": "fillPaintLayer",
+          "@id": "id14",
+          "_pt": "C#[170,0,0]"
+         },
+         {
+          "@": "borderPaintLayer",
+          "@id": "id15",
+          "_blc": "butt",
+          "_bml": 4
+         }
+        ],
+        "&": "id16"
        },
-       {
-        "@": "borderPaintLayer",
-        "@id": "id14",
-        "_blc": "butt",
-        "_bml": 4
-       }
-      ],
-      "&": "id15"
-     },
-     "_effId": "id16",
-     "_tff": "Open Sans",
-     "_tfi": 18,
-     "_tfw": 700
-    },
-    {
-     "@": "text",
-     "@id": "id17",
-     "#": "id18",
-     "ct": [
+       "_effId": "id17",
+       "_tff": "Open Sans",
+       "_tfi": 18,
+       "_tfw": 700
+      },
       {
-       "text": "italic span end",
-       "fontWeight": 700,
-       "fontStyle": "italic",
-       "underline": false,
-       "strikeout": false,
-       "fontColor": "transparent",
-       "fontFamily": "Open Sans",
-       "fontSize": 18,
-       "align": "left",
-       "script": "normal",
-       "transformation": null,
-       "charSpacing": null,
-       "wordSpacing": null,
-       "lineSpacing": 1,
-       "paragraphSpacing": "0",
-       "paragraphIndent": 0,
-       "ligatures": false,
-       "langScript": "auto",
-       "variant": null,
-       "fractions": false,
-       "listDepth": 0,
-       "listMarker": null,
-       "stylisticSet": null,
-       "localizedForm": null
+       "@": "text",
+       "@id": "id18",
+       "#": "id19",
+       "ct": [
+        {
+         "text": "italic span",
+         "fontWeight": 700,
+         "fontStyle": "italic",
+         "underline": false,
+         "strikeout": false,
+         "fontColor": "transparent",
+         "fontFamily": "Open Sans",
+         "fontSize": 18,
+         "align": "left",
+         "script": "normal",
+         "transformation": null,
+         "charSpacing": null,
+         "wordSpacing": null,
+         "lineSpacing": 1,
+         "paragraphSpacing": "0",
+         "paragraphIndent": 0,
+         "ligatures": false,
+         "langScript": "auto",
+         "variant": null,
+         "fractions": false,
+         "listDepth": 0,
+         "listMarker": null,
+         "stylisticSet": null,
+         "localizedForm": null
+        }
+       ],
+       "content": "[{\"text\":\"italic span\",\"fontWeight\":700,\"fontStyle\":\"italic\",\"underline\":false,\"strikeout\":false,\"fontColor\":\"transparent\",\"fontFamily\":\"Open Sans\",\"fontSize\":18,\"align\":\"left\",\"script\":\"normal\",\"transformation\":null,\"charSpacing\":null,\"wordSpacing\":null,\"lineSpacing\":1,\"paragraphSpacing\":\"0\",\"paragraphIndent\":0,\"ligatures\":false,\"langScript\":\"auto\",\"variant\":null,\"fractions\":false,\"listDepth\":0,\"listMarker\":null,\"stylisticSet\":null,\"localizedForm\":null}]",
+       "w": 142,
+       "h": 27.236,
+       "sc": true,
+       "trf": [
+        1,
+        0,
+        0,
+        1,
+        64.7978515625,
+        60.7607421875
+       ],
+       "_layers": {
+        "@": "paintLayers",
+        "@id": "id20",
+        "$": [
+         {
+          "@": "fillPaintLayer",
+          "@id": "id21",
+          "_pt": "C#[0,0,170]"
+         },
+         {
+          "@": "borderPaintLayer",
+          "@id": "id22",
+          "_blc": "butt",
+          "_bml": 4
+         }
+        ],
+        "&": "id23"
+       },
+       "_effId": "id24",
+       "_tff": "Open Sans",
+       "_tfi": 18,
+       "_tfw": 700,
+       "_tfs": "I"
+      },
+      {
+       "@": "text",
+       "@id": "id25",
+       "#": "id26",
+       "ct": [
+        {
+         "text": " end",
+         "fontWeight": 700,
+         "fontStyle": "normal",
+         "underline": false,
+         "strikeout": false,
+         "fontColor": "transparent",
+         "fontFamily": "Open Sans",
+         "fontSize": 18,
+         "align": "left",
+         "script": "normal",
+         "transformation": null,
+         "charSpacing": null,
+         "wordSpacing": null,
+         "lineSpacing": 1,
+         "paragraphSpacing": "0",
+         "paragraphIndent": 0,
+         "ligatures": false,
+         "langScript": "auto",
+         "variant": null,
+         "fractions": false,
+         "listDepth": 0,
+         "listMarker": null,
+         "stylisticSet": null,
+         "localizedForm": null
+        }
+       ],
+       "content": "[{\"text\":\" end\",\"fontWeight\":700,\"fontStyle\":\"normal\",\"underline\":false,\"strikeout\":false,\"fontColor\":\"transparent\",\"fontFamily\":\"Open Sans\",\"fontSize\":18,\"align\":\"left\",\"script\":\"normal\",\"transformation\":null,\"charSpacing\":null,\"wordSpacing\":null,\"lineSpacing\":1,\"paragraphSpacing\":\"0\",\"paragraphIndent\":0,\"ligatures\":false,\"langScript\":\"auto\",\"variant\":null,\"fractions\":false,\"listDepth\":0,\"listMarker\":null,\"stylisticSet\":null,\"localizedForm\":null}]",
+       "w": 142,
+       "h": 27.236,
+       "sc": true,
+       "trf": [
+        1,
+        0,
+        0,
+        1,
+        153.0751953125,
+        60.7607421875
+       ],
+       "_layers": {
+        "@": "paintLayers",
+        "@id": "id27",
+        "$": [
+         {
+          "@": "fillPaintLayer",
+          "@id": "id28",
+          "_pt": "C#[170,0,0]"
+         },
+         {
+          "@": "borderPaintLayer",
+          "@id": "id29",
+          "_blc": "butt",
+          "_bml": 4
+         }
+        ],
+        "&": "id30"
+       },
+       "_effId": "id31",
+       "_tff": "Open Sans",
+       "_tfi": 18,
+       "_tfw": 700
       }
      ],
-     "content": "[{\"text\":\"italic span end\",\"fontWeight\":700,\"fontStyle\":\"italic\",\"underline\":false,\"strikeout\":false,\"fontColor\":\"transparent\",\"fontFamily\":\"Open Sans\",\"fontSize\":18,\"align\":\"left\",\"script\":\"normal\",\"transformation\":null,\"charSpacing\":null,\"wordSpacing\":null,\"lineSpacing\":1,\"paragraphSpacing\":\"0\",\"paragraphIndent\":0,\"ligatures\":false,\"langScript\":\"auto\",\"variant\":null,\"fractions\":false,\"listDepth\":0,\"listMarker\":null,\"stylisticSet\":null,\"localizedForm\":null}]",
-     "w": 142,
-     "h": 27.236,
-     "sc": true,
-     "trf": [
-      1,
-      0,
-      0,
-      1,
-      0,
-      -19.2392578125
-     ],
-     "_layers": {
-      "@": "paintLayers",
-      "@id": "id19",
-      "$": [
-       {
-        "@": "fillPaintLayer",
-        "@id": "id20",
-        "_pt": "C#[0,0,170]"
-       },
-       {
-        "@": "borderPaintLayer",
-        "@id": "id21",
-        "_blc": "butt",
-        "_bml": 4
-       }
-      ],
-      "&": "id22"
-     },
-     "_effId": "id23",
-     "_tff": "Open Sans",
-     "_tfi": 18,
-     "_tfw": 700,
-     "_tfs": "I"
+     "_effId": "id32"
     },
     {
      "@": "text",
-     "@id": "id24",
-     "#": "id25",
+     "@id": "id33",
+     "#": "id34",
      "ct": [
       {
        "text": "Right aligned",
@@ -224,7 +298,7 @@
        "align": "left",
        "script": "normal",
        "transformation": null,
-       "charSpacing": null,
+       "charSpacing": 2,
        "wordSpacing": null,
        "lineSpacing": 1,
        "paragraphSpacing": "0",
@@ -239,7 +313,7 @@
        "localizedForm": null
       }
      ],
-     "content": "[{\"text\":\"Right aligned\",\"fontWeight\":400,\"fontStyle\":\"normal\",\"underline\":false,\"strikeout\":false,\"fontColor\":\"transparent\",\"fontFamily\":\"Open Sans\",\"fontSize\":16,\"align\":\"left\",\"script\":\"normal\",\"transformation\":null,\"charSpacing\":null,\"wordSpacing\":null,\"lineSpacing\":1,\"paragraphSpacing\":\"0\",\"paragraphIndent\":0,\"ligatures\":false,\"langScript\":\"auto\",\"variant\":null,\"fractions\":false,\"listDepth\":0,\"listMarker\":null,\"stylisticSet\":null,\"localizedForm\":null}]",
+     "content": "[{\"text\":\"Right aligned\",\"fontWeight\":400,\"fontStyle\":\"normal\",\"underline\":false,\"strikeout\":false,\"fontColor\":\"transparent\",\"fontFamily\":\"Open Sans\",\"fontSize\":16,\"align\":\"left\",\"script\":\"normal\",\"transformation\":null,\"charSpacing\":2,\"wordSpacing\":null,\"lineSpacing\":1,\"paragraphSpacing\":\"0\",\"paragraphIndent\":0,\"ligatures\":false,\"langScript\":\"auto\",\"variant\":null,\"fractions\":false,\"listDepth\":0,\"listMarker\":null,\"stylisticSet\":null,\"localizedForm\":null}]",
      "w": 142,
      "h": 27.236,
      "sc": true,
@@ -248,41 +322,42 @@
       0,
       0,
       1,
-      283.3125,
+      257.3125,
       92.8984375
      ],
      "_layers": {
       "@": "paintLayers",
-      "@id": "id26",
+      "@id": "id35",
       "$": [
        {
         "@": "fillPaintLayer",
-        "@id": "id27",
+        "@id": "id36",
         "_pt": "C#[0,0,0]"
        },
        {
         "@": "borderPaintLayer",
-        "@id": "id28",
+        "@id": "id37",
         "_blc": "butt",
         "_bml": 4
        }
       ],
-      "&": "id29"
+      "&": "id38"
      },
-     "_effId": "id30",
+     "_effId": "id39",
      "_tff": "Open Sans",
-     "_tfi": 16
+     "_tfi": 16,
+     "_tcs": 2
     },
     {
      "@": "text",
-     "@id": "id31",
-     "#": "id32",
+     "@id": "id40",
+     "#": "id41",
      "ct": [
       {
        "text": "Centered",
        "fontWeight": 400,
        "fontStyle": "normal",
-       "underline": false,
+       "underline": true,
        "strikeout": false,
        "fontColor": "transparent",
        "fontFamily": "Open Sans",
@@ -305,7 +380,7 @@
        "localizedForm": null
       }
      ],
-     "content": "[{\"text\":\"Centered\",\"fontWeight\":400,\"fontStyle\":\"normal\",\"underline\":false,\"strikeout\":false,\"fontColor\":\"transparent\",\"fontFamily\":\"Open Sans\",\"fontSize\":16,\"align\":\"left\",\"script\":\"normal\",\"transformation\":null,\"charSpacing\":null,\"wordSpacing\":null,\"lineSpacing\":1,\"paragraphSpacing\":\"0\",\"paragraphIndent\":0,\"ligatures\":false,\"langScript\":\"auto\",\"variant\":null,\"fractions\":false,\"listDepth\":0,\"listMarker\":null,\"stylisticSet\":null,\"localizedForm\":null}]",
+     "content": "[{\"text\":\"Centered\",\"fontWeight\":400,\"fontStyle\":\"normal\",\"underline\":true,\"strikeout\":false,\"fontColor\":\"transparent\",\"fontFamily\":\"Open Sans\",\"fontSize\":16,\"align\":\"left\",\"script\":\"normal\",\"transformation\":null,\"charSpacing\":null,\"wordSpacing\":null,\"lineSpacing\":1,\"paragraphSpacing\":\"0\",\"paragraphIndent\":0,\"ligatures\":false,\"langScript\":\"auto\",\"variant\":null,\"fractions\":false,\"listDepth\":0,\"listMarker\":null,\"stylisticSet\":null,\"localizedForm\":null}]",
      "w": 142,
      "h": 27.236,
      "sc": true,
@@ -319,101 +394,136 @@
      ],
      "_layers": {
       "@": "paintLayers",
-      "@id": "id33",
+      "@id": "id42",
       "$": [
        {
         "@": "fillPaintLayer",
-        "@id": "id34",
+        "@id": "id43",
         "_pt": "C#[0,0,0]"
        },
        {
         "@": "borderPaintLayer",
-        "@id": "id35",
+        "@id": "id44",
         "_blc": "butt",
         "_bml": 4
        }
       ],
-      "&": "id36"
+      "&": "id45"
      },
-     "_effId": "id37",
+     "_effId": "id46",
      "_tff": "Open Sans",
-     "_tfi": 16
+     "_tfi": 16,
+     "_tdu": true
     },
     {
-     "@": "text",
-     "@id": "id38",
-     "#": "id39",
-     "ct": [
+     "@": "group",
+     "@id": "id47",
+     "$": [
       {
-       "text": "Text along a quadratic curve path",
-       "fontWeight": 400,
-       "fontStyle": "normal",
-       "underline": false,
-       "strikeout": false,
-       "fontColor": "transparent",
-       "fontFamily": "Open Sans",
-       "fontSize": 14,
-       "align": "left",
-       "script": "normal",
-       "transformation": null,
-       "charSpacing": null,
-       "wordSpacing": null,
-       "lineSpacing": 1,
-       "paragraphSpacing": "0",
-       "paragraphIndent": 0,
-       "ligatures": false,
-       "langScript": "auto",
-       "variant": null,
-       "fractions": false,
-       "listDepth": 0,
-       "listMarker": null,
-       "stylisticSet": null,
-       "localizedForm": null
+       "@": "path",
+       "@id": "id48",
+       "rtxt": [
+        "id54"
+       ],
+       "pts": [
+        [
+         "AACgQQAANEM=",
+         "#",
+         "id49"
+        ],
+        [
+         "AAC+QwAANEM=",
+         "#",
+         "id50",
+         "h",
+         "AABIQwAAyEI="
+        ]
+       ],
+       "reftxt": null,
+       "refanchors": [],
+       "name": "curve",
+       "_layId": "id51",
+       "_effId": "id52"
+      },
+      {
+       "@": "text",
+       "@id": "id53",
+       "#": "id54",
+       "ct": [
+        {
+         "text": "Text along a quadratic curve path",
+         "fontWeight": 400,
+         "fontStyle": "normal",
+         "underline": false,
+         "strikeout": false,
+         "fontColor": "transparent",
+         "fontFamily": "Open Sans",
+         "fontSize": 14,
+         "align": "left",
+         "script": "normal",
+         "transformation": null,
+         "charSpacing": null,
+         "wordSpacing": null,
+         "lineSpacing": 1,
+         "paragraphSpacing": "0",
+         "paragraphIndent": 0,
+         "ligatures": false,
+         "langScript": "auto",
+         "variant": null,
+         "fractions": false,
+         "listDepth": 0,
+         "listMarker": null,
+         "stylisticSet": null,
+         "localizedForm": null
+        }
+       ],
+       "content": "[{\"text\":\"Text along a quadratic curve path\",\"fontWeight\":400,\"fontStyle\":\"normal\",\"underline\":false,\"strikeout\":false,\"fontColor\":\"transparent\",\"fontFamily\":\"Open Sans\",\"fontSize\":14,\"align\":\"left\",\"script\":\"normal\",\"transformation\":null,\"charSpacing\":null,\"wordSpacing\":null,\"lineSpacing\":1,\"paragraphSpacing\":\"0\",\"paragraphIndent\":0,\"ligatures\":false,\"langScript\":\"auto\",\"variant\":null,\"fractions\":false,\"listDepth\":0,\"listMarker\":null,\"stylisticSet\":null,\"localizedForm\":null}]",
+       "w": 217.15144343844042,
+       "h": 48.584321529958814,
+       "tpths": 1,
+       "atPath": "{\"@\":\"path\",\"@id\":\"id55\",\"pts\":[[\"AACgQQAANEM=\",\"#\",\"id49\"],[\"AAC+QwAANEM=\",\"#\",\"id50\",\"h\",\"AABIQwAAyEI=\"]],\"name\":\"curve\",\"_layId\":\"id56\",\"_effId\":\"id57\"}",
+       "sc": true,
+       "trf": [
+        1,
+        0,
+        0,
+        1,
+        16.34907754751091,
+        129.6596777322201
+       ],
+       "_layers": {
+        "@": "paintLayers",
+        "@id": "id58",
+        "$": [
+         {
+          "@": "fillPaintLayer",
+          "@id": "id59",
+          "_pt": "C#[0,102,0]"
+         },
+         {
+          "@": "borderPaintLayer",
+          "@id": "id60",
+          "_blc": "butt",
+          "_bml": 4
+         }
+        ],
+        "&": "id61"
+       },
+       "_effId": "id62",
+       "_tff": "Open Sans",
+       "_tfi": 14
       }
      ],
-     "content": "[{\"text\":\"Text along a quadratic curve path\",\"fontWeight\":400,\"fontStyle\":\"normal\",\"underline\":false,\"strikeout\":false,\"fontColor\":\"transparent\",\"fontFamily\":\"Open Sans\",\"fontSize\":14,\"align\":\"left\",\"script\":\"normal\",\"transformation\":null,\"charSpacing\":null,\"wordSpacing\":null,\"lineSpacing\":1,\"paragraphSpacing\":\"0\",\"paragraphIndent\":0,\"ligatures\":false,\"langScript\":\"auto\",\"variant\":null,\"fractions\":false,\"listDepth\":0,\"listMarker\":null,\"stylisticSet\":null,\"localizedForm\":null}]",
-     "w": 142,
-     "h": 27.236,
-     "tpths": 1,
-     "sc": true,
-     "trf": [
-      1,
-      0,
-      0,
-      1,
-      0,
-      -14.9638671875
-     ],
-     "_layers": {
-      "@": "paintLayers",
-      "@id": "id40",
-      "$": [
-       {
-        "@": "fillPaintLayer",
-        "@id": "id41",
-        "_pt": "C#[0,102,0]"
-       },
-       {
-        "@": "borderPaintLayer",
-        "@id": "id42",
-        "_blc": "butt",
-        "_bml": 4
-       }
-      ],
-      "&": "id43"
-     },
-     "_effId": "id44",
-     "_tff": "Open Sans",
-     "_tfi": 14
+     "_effId": "id63"
     },
     {
      "@": "annlst",
-     "@id": "id45",
+     "@id": "id64",
      "pgid": "id2",
-     "aid": "id45"
+     "aid": "id64"
     }
    ],
-   "#": "id46",
+   "#": "id65",
    "w": 400,
    "h": 220,
    "off": [],
@@ -424,14 +534,18 @@
  ],
  "lmd": "<time>",
  "__ids": [
-  "id47",
-  "id48",
-  "id49",
-  "id50",
-  "id51",
-  "id52",
-  "id53",
-  "id54"
+  "id66",
+  "id67",
+  "id68",
+  "id69",
+  "id70",
+  "id71",
+  "id72",
+  "id73",
+  "id74",
+  "id75",
+  "id76",
+  "id77"
  ],
  "dictionary": {
   "entries": []

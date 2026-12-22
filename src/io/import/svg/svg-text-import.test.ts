@@ -63,7 +63,7 @@ function text(value: string): SvgDomNode {
 
 interface Blob {
   "@": string;
-  ct?: { text: string }[];
+  ct?: string | { text: string }[];
   trf?: number[];
   $?: Blob[];
   _layers?: { $: { "@": string; _pt?: string }[] };
@@ -97,6 +97,10 @@ function texts(node: Blob | null): Blob[] {
   return (node.$ ?? []).flatMap(texts);
 }
 
+/** The words of a serialized text, which has them as they are or in runs. */
+const wordsOf = (blob: Blob | undefined) =>
+  typeof blob?.ct === "string" ? blob.ct : blob?.ct?.map((run) => run.text).join("");
+
 const fill = (blob: Blob) => blob._layers?.$.find((l) => l["@"] === "fillPaintLayer")?._pt;
 
 describe("BUG-074: text children with mixed content", () => {
@@ -112,9 +116,9 @@ describe("BUG-074: text children with mixed content", () => {
     );
     expect(result.error).toBeNull();
     const [a, b] = texts(result.node);
-    expect(a?.ct?.[0]?.text).toBe("A");
+    expect(wordsOf(a)).toBe("A");
     expect(fill(a as Blob)).toBe("C#[0,0,0]");
-    expect(b?.ct?.[0]?.text).toBe("B");
+    expect(wordsOf(b)).toBe("B");
     expect(fill(b as Blob)).toBe("C#[255,0,0]");
     expect(b?.trf?.[4]).toBe(50);
   });
@@ -131,7 +135,7 @@ describe("BUG-074: text children with mixed content", () => {
     );
     expect(result.error).toBeNull();
     const found = texts(result.node);
-    expect(found.map((t) => t.ct?.[0]?.text)).toEqual(["On path", "After"]);
+    expect(found.map((t) => wordsOf(t))).toEqual(["On path", "After"]);
     expect(fill(found[1] as Blob)).toBe("C#[255,0,0]");
   });
 });
@@ -155,7 +159,96 @@ describe("BUG-076: a <use> of a <text>", () => {
     expect(used.error).toBeNull();
     const [found] = texts(used.node);
     const [expected] = texts(direct.node);
-    expect(found?.ct?.[0]?.text).toBe("Referenced");
+    expect(wordsOf(found)).toBe("Referenced");
     expect(found?.trf).toEqual(expected?.trf);
+  });
+});
+
+describe("BUG-197: text in several parts", () => {
+  const font = { "font-family": "Open Sans", "font-size": "20" };
+  const importText = async (...children: SvgDomNode[]) => {
+    const { error, node } = await importTree(
+      el("svg", { width: "300", height: "100" }, [
+        el("rect", { width: "1", height: "1" }),
+        ...children,
+      ]),
+    );
+    expect(error).toBeNull();
+    return node;
+  };
+  const words = (node: Blob | null) => texts(node).map((t) => wordsOf(t));
+  const left = (node: Blob | null) => texts(node).map((t) => t.trf?.[4] ?? 0);
+
+  it("goes on where the part before ends, with one space between words", async () => {
+    const node = await importText(
+      el("text", { x: "10", y: "50", ...font }, [
+        text("\n  Plain "),
+        el("tspan", { fill: "#f00" }, [text(" red")]),
+        text(" end\n"),
+      ]),
+    );
+    expect(words(node)).toEqual(["Plain ", "red", " end"]);
+    const [first, second, third] = left(node) as [number, number, number];
+    expect(first).toBeCloseTo(10);
+    expect(second).toBeGreaterThan(first + 40);
+    expect(third).toBeGreaterThan(second + 20);
+  });
+
+  it("fits a gradient to the box of the text", async () => {
+    const node = await importText(
+      el("linearGradient", { id: "g", gradientUnits: "userSpaceOnUse", x1: "10", x2: "110" }, [
+        el("stop", { "stop-color": "#f00" }),
+        el("stop", { offset: "1", "stop-color": "#00f" }),
+      ]),
+      el("text", { x: "10", y: "50", fill: "url(#g)", ...font }, [text("Gradient")]),
+    );
+    const gradient = JSON.parse((fill(texts(node)[0] as Blob) as string).slice(2)) as {
+      fx: number;
+      s?: number;
+    };
+    // It starts at the left edge and is longer than the word.
+    expect(gradient.fx).toBeCloseTo(0, 1);
+    expect(gradient.s ?? 1).toBeGreaterThan(1);
+    expect(gradient.s ?? 1).toBeLessThan(2);
+  });
+
+  it("puts a text on a path that is only in <defs>", async () => {
+    const node = await importText(
+      el("defs", {}, [el("path", { id: "p", d: "M0 50 L200 50", stroke: "#000" })]),
+      el("text", font, [el("textPath", { href: "#p" }, [text("On path")])]),
+    );
+    const json = JSON.stringify(node);
+    expect(json).toContain('"name":"p"');
+    expect(json).toContain('"atPath"');
+  });
+
+  it("anchors the whole line and starts a new one at an x", async () => {
+    const node = await importText(
+      el("text", { x: "150", y: "50", "text-anchor": "end", ...font }, [
+        el("tspan", {}, [text("ab")]),
+        el("tspan", {}, [text("cd")]),
+        el("tspan", { x: "20", dy: "24", "text-anchor": "start" }, [text("next")]),
+      ]),
+    );
+    const [ab, cd, next] = left(node) as [number, number, number];
+    const single = left(
+      await importText(
+        el("text", { x: "150", y: "50", "text-anchor": "end", ...font }, [text("cd")]),
+      ),
+    )[0] as number;
+    expect(ab).toBeLessThan(cd);
+    expect(cd).toBeCloseTo(single);
+    expect(next).toBeCloseTo(20);
+    const y = texts(node).map((t) => t.trf?.[5] as number);
+    expect((y[2] as number) - (y[0] as number)).toBeCloseTo(24);
+  });
+
+  it("masks an element by the text in its clip path (BUG-198)", async () => {
+    const node = await importText(
+      el("clipPath", { id: "c" }, [el("text", { x: "5", y: "30", ...font }, [text("Clip")])]),
+      el("rect", { width: "99", height: "50", "clip-path": "url(#c)" }),
+    );
+    expect(words(node)).toEqual(["Clip"]);
+    expect(JSON.stringify(node)).toContain('"_sbl":"m"');
   });
 });

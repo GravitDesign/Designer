@@ -1,0 +1,11 @@
+{
+  "bug": "BUG-194",
+  "why": "Arrowheads and other markers are imported as objects in a group with their path.",
+  "scenarios": [
+    "import-export/import/open/svg-markers-image.svg",
+    "import-export/import/open/svg-markers-image.svg.render",
+    "io-import-svg/markers-image-svg",
+    "io-import-svg/markers-image-svg-placed"
+  ],
+  "pending": []
+}

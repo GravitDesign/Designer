@@ -1,0 +1,6 @@
+{
+  "bug": "BUG-189",
+  "why": "Dashes come from CSS too, with all their values, their offset and the scale of the element. A border stretched one way only becomes a shape of its own.",
+  "scenarios": ["io-import-svg/shapes-svg-base-size", "io-import-svg/styles-svg"],
+  "pending": []
+}

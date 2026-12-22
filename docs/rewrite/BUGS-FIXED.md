@@ -3889,3 +3889,236 @@ Old code: chunk.vendor.js module 1391, svg.Element.RenderedElementBase.
 - Test: src/io/import/svg/svg-parser.test.ts, "keeps the stroke-opacity of a
   border with an rgb() color (BUG-186)". Fails with the old code.
 - Parity exceptions: none.
+
+## BUG-187 Most CSS selectors of an SVG are ignored
+
+Old code: chunk.vendor.js module 1391, svg.Element.style and
+ElementBase.
+
+- Reproduce: import an SVG with `<style>g .c { fill: #fa0 }</style>`, or with
+  `fill: #0a0 !important`.
+- Old: rules were looked up by the element's tag, class or id. A selector of
+  several parts never matched, !important made the value invalid (black),
+  and the order of the names in the class attribute decided instead of the
+  rules' weight. Rules only reached elements after the <style>.
+- New: svg-css.ts matches selectors by the element's place in the tree and
+  sorts the rules by weight and order. Rules for print and dark mode and
+  selectors it doesn't know (:hover) are left out. A color it can't read
+  leaves the one before it.
+- Test: src/io/import/svg/svg-parser.test.ts, "style sheets (BUG-187)".
+  Fails with the old code.
+- Parity exceptions: io-import-svg/styles-svg. The .fixed files were
+  compared with Chromium's rendering of the same SVG.
+
+## BUG-188 CSS colors without commas, with alpha digits or a gradient before them are wrong
+
+Old code: chunk.vendor.js module 17, GRGBColor.parseCSSColor, as the
+importer used it.
+
+- Reproduce: import a shape with `fill="rgb(255 0 0 / 50%)"`, `#f008` or
+  `url(#missing) #0af`.
+- Old: the engine's color parser only knows the forms with commas and hex
+  colors of 3 or 6 digits. The others came out black, or green for #f008.
+- New: svg-color.ts reads them for the importer, also color(srgb ...) and
+  color(display-p3 ...). The engine's own parser is unchanged.
+- Test: src/io/import/svg/svg-parser.test.ts, "colors (BUG-188)". Fails with
+  the old code.
+- Parity exceptions: io-import-svg/roundtrip-shapes-plain-svg. The .fixed
+  files were compared with Chromium's rendering of the same SVG.
+
+## BUG-189 Dashes from CSS, long dash patterns and dash offsets are lost
+
+Old code: chunk.vendor.js module 1391, svg.Element.RenderedElementBase.
+
+- Reproduce: import `<path style="stroke-dasharray: 10 5" .../>`, a dash
+  pattern of 6 values, one with stroke-dashoffset, or a dashed line in a
+  scaled group.
+- Old: only the attribute was read, up to 4 values, without the offset and
+  without the scale the border's width got.
+- New: all of it counts. Gravit has no dash offset, so the pattern itself is
+  turned to start there. In a group that is stretched one way only, a border
+  has no single width; a plain one becomes a filled outline next to the shape.
+- Test: src/io/import/svg/svg-parser.test.ts, "border import (BUG-189)".
+  Fails with the old code.
+- Parity exceptions: io-import-svg/shapes-svg-base-size,
+  io-import-svg/styles-svg. The .fixed files were compared with Chromium's
+  rendering of the same SVG.
+
+## BUG-190 Compact transforms are misread and scale(0) is ignored
+
+Old code: chunk.vendor.js module 1391, svg.Transform.
+
+- Reproduce: import `<rect transform="translate(30-10)scale(.5.8)" .../>`, as
+  SVGO writes it, or `transform="scale(0)"`.
+- Old: numbers were split at spaces and commas only, and a scale of 0 counted
+  as 1, so hidden objects appeared at full size.
+- New: numbers are found by their form. Something scaled to nothing is
+  imported as a hidden object.
+- Test: src/io/import/svg/svg-parser.test.ts, "transform lists (BUG-190)".
+  Fails with the old code.
+- Parity exceptions: none.
+
+## BUG-191 Copies of groups and symbols land in the wrong place
+
+Old code: chunk.vendor.js module 1391, svg.Element.use and symbol.
+
+- Reproduce: import an SVG with two `<use>` of the same `<g>`, or an icon
+  sprite made of `<symbol viewBox="0 0 24 24">`.
+- Old: the position of the use was set on the copied group, whose content
+  stayed where it was. A symbol gave its first shape only, without its
+  viewBox and the size of the use, and also appeared without a use. The use's
+  fill replaced the fill of the copied shape.
+- New: the use is a group with its own settings around the copy, which
+  inherits from it, or just the copy when that is a single object. An element
+  that contains itself is left out.
+- Test: src/io/import/svg/svg-parser.test.ts, "use and symbol (BUG-191)".
+  Fails with the old code.
+- Parity exceptions: import-export/import/drop/svg-structure.svg,
+  import-export/import/drop/svg-structure.svg.doc,
+  import-export/import/open/svg-structure.svg,
+  import-export/import/open/svg-structure.svg.render,
+  io-import-svg/structure-svg, io-import-svg/structure-svg-into-group,
+  io-import-svg/use-symbol-svg. The .fixed files were compared with
+  Chromium's rendering of the same SVG.
+
+## BUG-192 Imported images are stretched or missing
+
+Old code: chunk.vendor.js module 1391, svg.Element.image.
+
+- Reproduce: import an `<image>` whose picture has other proportions than its
+  width and height, or one without them.
+- Old: the picture was stretched to width and height, and one without them had
+  no size.
+- New: preserveAspectRatio decides, by default the whole picture in the
+  middle. "slice" crops the image. A missing width or height comes from the
+  picture.
+- Test: src/io/import/svg/svg-parser.test.ts, "fits the picture by
+  preserveAspectRatio or its own size (BUG-192)". Fails with the old code.
+- Parity exceptions: io-import-svg/images-svg-placed. The .fixed files were
+  compared with Chromium's rendering of the same SVG.
+
+## BUG-193 Masks with gradients or grays are ignored
+
+Old code: chunk.vendor.js module 1391, svg.Element.mask.
+
+- Reproduce: import a shape with a mask that fades from white to black.
+- Old: every mask became an outline, whatever the colors in it. Two white
+  shapes only let through where both were, black ones cut first or last at
+  random, and a masked border was halved and moved inside. A mask with a group
+  in it could fail the import.
+- New: plain black and white shapes are joined and cut in their order.
+  Otherwise the element goes into a group with a mask layer whose alpha is
+  the brightness of the mask (or its alpha, for mask-type: alpha). Pictures in
+  a mask count by their alpha.
+- Test: src/io/import/svg/svg-parser.test.ts, "mask import (BUG-193)". Fails
+  with the old code.
+- Parity exceptions: import-export/import/open/svg-clip-mask-filter.svg,
+  import-export/import/open/svg-clip-mask-filter.svg.render,
+  io-import-svg/clip-mask-filter-svg, io-import-svg/mask-empty-svg,
+  io-import-svg/mask-many-svg, io-import-svg/mask-one-svg,
+  io-import-svg/mask-paths-svg. The .fixed files were compared with
+  Chromium's rendering of the same SVG.
+
+## BUG-194 Markers are missing
+
+Old code: chunk.vendor.js module 1391, svg.Element.marker.
+
+- Reproduce: import a path with `marker-end="url(#arrow)"`.
+- Old: the marker code of canvg only drew on a canvas and was never reached.
+- New: a copy of the marker stands at each start, middle or end point, turned
+  with the path and scaled with its border. They are in a group with the path.
+- Test: src/io/import/svg/svg-parser.test.ts, "marker import (BUG-194)".
+  Fails with the old code.
+- Parity exceptions: import-export/import/open/svg-markers-image.svg,
+  import-export/import/open/svg-markers-image.svg.render,
+  io-import-svg/markers-image-svg, io-import-svg/markers-image-svg-placed.
+  The .fixed files were compared with Chromium's rendering of the same SVG.
+
+## BUG-195 Blend modes are dropped
+
+Old code: chunk.vendor.js module 1391, svg.Element.RenderedElementBase.
+
+- Reproduce: import a shape with `style="mix-blend-mode: multiply"`, or an SVG
+  exported from Gravit with a blend mode.
+- Old: the property wasn't read.
+- New: it is the object's blend mode, on the clip path or mask when there is
+  one around the object.
+- Test: src/io/import/svg/svg-parser.test.ts, "imports blend modes
+  (BUG-195)". Fails with the old code.
+- Parity exceptions: import-export/import/open/svg-paint.svg,
+  io-import-svg/paint-svg. The .fixed files were compared with Chromium's
+  rendering of the same SVG.
+
+## BUG-196 Shadows from other tools are lost and inner shadows become drop shadows
+
+Old code: chunk.vendor.js module 1391, svg.Element.filter.
+
+- Reproduce: import a rectangle with a shadow exported from Figma, or an inner
+  shadow exported from Gravit.
+- Old: an offset and a blur before a blend or composite were a drop shadow in
+  the color of the first feFlood, which Figma leaves transparent. Inner shadows
+  matched too. With a feMerge the element itself was blurred.
+- New: svg-filters.ts follows the primitives by their inputs and results.
+  feColorMatrix recolors the fills and borders of the element. Noise, lights
+  and pictures in filters have no counterpart and are left out, and so are
+  color changes of images.
+- Test: src/io/import/svg/svg-filters.test.ts. Fails with the old code.
+- Parity exceptions: import-export/import/open/svg-clip-mask-filter.svg,
+  import-export/import/open/svg-clip-mask-filter.svg.render,
+  io-import-svg/clip-mask-filter-svg, io-import-svg/color-matrix-svg,
+  io-import-svg/filters-svg, io-import-svg/roundtrip-effects-plain-svg. The
+  .fixed files were compared with Chromium's rendering of the same SVG.
+
+## BUG-197 Parts of a text land in the corner of the page
+
+Old code: chunk.vendor.js module 1391, svg.Element.text.
+
+- Reproduce: import `<text x="20" y="50">One <tspan fill="red">two</tspan>
+  three</text>`.
+- Old: a tspan was placed by its own x and y, so one without them was at 0, 0.
+  Text after a tspan was added to that tspan, and the space between two tspans
+  was lost. A text with a gradient fill was often invisible, since its box was
+  never measured. A textPath whose path is in <defs> was left off the path.
+- New: text is collected in its order, spaces are collapsed as in browsers,
+  and the parts are placed one after the other once all fonts are there, by
+  the anchor of the whole line. x and y start a new line, dx and dy shift.
+- Test: src/io/import/svg/svg-text-import.test.ts, "BUG-197: text in several
+  parts". Fails with the old code.
+- Parity exceptions: import-export/import/open/svg-text.svg,
+  import-export/import/open/svg-text.svg.render,
+  io-import-svg/roundtrip-text-plain-svg, io-import-svg/text-encodings-svg,
+  io-import-svg/text-layout-svg, io-import-svg/text-svg. The .fixed files
+  were compared with Chromium's rendering of the same SVG.
+
+## BUG-198 Moved, nested and text clip paths are ignored
+
+Old code: chunk.vendor.js module 1391, svg.Element.clipPath.
+
+- Reproduce: import a shape clipped by `<clipPath><use href="#p" x="20"/>
+  </clipPath>` or by a clip path with a text in it.
+- Old: the position of the use, a clip-path on the clipPath and
+  clipPathUnits were ignored, and a text failed the import.
+- New: the content of a clip path is built like any other. Letters clip as a
+  mask layer, so the text stays a text.
+- Test: src/io/import/svg/svg-parser.test.ts, "clip path import (BUG-181)",
+  and src/io/import/svg/svg-text-import.test.ts, "masks an element by the
+  text in its clip path (BUG-198)". Fails with the old code.
+- Parity exceptions: none.
+
+## BUG-199 Gradient and pattern fills come after the border
+
+Old code: chunk.vendor.js module 1391, svg.Element.RenderedElementBase.
+
+- Reproduce: import a shape filled with a gradient and look at its layers in
+  the file.
+- Old: gradient and pattern fills were promises, so they were added after the
+  import had called back and after the border.
+- New: they are there when the import calls back, in the usual order. Only a
+  text waits for its fonts, and the import waits with it.
+- Test: src/io/import/svg/svg-parser.test.ts, "gradient import". Fails with
+  the old code.
+- Parity exceptions: import-export/import/open/svg-paint.svg,
+  io-import-svg/gradients-svg, io-import-svg/paint-svg,
+  io-import-svg/patterns-svg, io-import-svg/patterns-svg-placed,
+  io-import-svg/roundtrip-shapes-plain-svg, io-import-svg/text-layout-svg.
+  The .fixed files were compared with Chromium's rendering of the same SVG.

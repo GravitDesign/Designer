@@ -1,0 +1,14 @@
+{
+  "bug": "BUG-191",
+  "why": "A use is placed with everything in it, and a symbol is imported whole, fitted by its viewBox, and only where it is used. The old app moved the copied group but not its content, and took a symbol's first shape.",
+  "scenarios": [
+    "import-export/import/drop/svg-structure.svg",
+    "import-export/import/drop/svg-structure.svg.doc",
+    "import-export/import/open/svg-structure.svg",
+    "import-export/import/open/svg-structure.svg.render",
+    "io-import-svg/structure-svg",
+    "io-import-svg/structure-svg-into-group",
+    "io-import-svg/use-symbol-svg"
+  ],
+  "pending": []
+}

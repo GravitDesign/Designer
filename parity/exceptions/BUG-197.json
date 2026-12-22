@@ -1,0 +1,13 @@
+{
+  "bug": "BUG-197",
+  "why": "The parts of a text follow each other on their line, in a group. Text after a tspan keeps the text's style, texts on a path in <defs> follow it, and letter spacing and underlines are kept.",
+  "scenarios": [
+    "import-export/import/open/svg-text.svg",
+    "import-export/import/open/svg-text.svg.render",
+    "io-import-svg/roundtrip-text-plain-svg",
+    "io-import-svg/text-encodings-svg",
+    "io-import-svg/text-layout-svg",
+    "io-import-svg/text-svg"
+  ],
+  "pending": []
+}
