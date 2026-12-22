@@ -1,0 +1,14 @@
+{
+  "bug": "BUG-193",
+  "why": "A mask in black and white stays an outline, but is built in the order of its shapes; anything else becomes a mask layer. A mask without white hides the element. The old app halved every masked border, which is only right for Gravit's own exports.",
+  "scenarios": [
+    "import-export/import/open/svg-clip-mask-filter.svg",
+    "import-export/import/open/svg-clip-mask-filter.svg.render",
+    "io-import-svg/clip-mask-filter-svg",
+    "io-import-svg/mask-empty-svg",
+    "io-import-svg/mask-many-svg",
+    "io-import-svg/mask-one-svg",
+    "io-import-svg/mask-paths-svg"
+  ],
+  "pending": []
+}

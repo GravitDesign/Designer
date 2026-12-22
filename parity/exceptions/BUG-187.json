@@ -1,0 +1,6 @@
+{
+  "bug": "BUG-187",
+  "why": "Style sheets are matched like in browsers: combinators, attributes, weight and order, !important, and rules after the element. The old app knew single tags, classes and ids.",
+  "scenarios": ["io-import-svg/styles-svg"],
+  "pending": []
+}

@@ -114,6 +114,7 @@ export const SVGImport = {
         options,
       ) as SvgImportOptions & { baseWidth: number; baseHeight: number };
       const parser = new SvgParser(settings, fontManager);
+      parser.collectStyles(source.documentElement as unknown as SvgDomNode);
       const root = parser.CreateElement(source.documentElement as unknown as SvgDomNode);
       root.root = true;
       parser.ViewPort.Clear();

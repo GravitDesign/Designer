@@ -995,7 +995,7 @@ What it does: the box of an imported text, which gradients and patterns on the t
 
 Why it's unclear: looks like a typo for getHeight(); gradient and pattern fills on imported text are placed against a square box.
 
-Kept. Pinned by the io-import-svg/text-layout-svg parity scenario (a text with a gradient fill).
+No longer kept: the box has the height of the text (BUG-197).
 
 ## Q-081 SVG import text children
 

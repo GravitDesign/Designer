@@ -124,9 +124,13 @@ async function importInPage(
     error,
     info: out.info,
     queries,
-    // A placed image moves its data into the scene dictionary under a random key.
+    // A placed image moves its data into the scene dictionary under a random
+    // key. A path names the texts on it by their reference id, but a text
+    // outside a scene is stored with a new id every time.
     node: out.node
-      ? G.GNode.serialize(out.node).replace(/dictionary:\/\/[A-Za-z0-9]+/g, "dictionary://<key>")
+      ? G.GNode.serialize(out.node)
+          .replace(/dictionary:\/\/[A-Za-z0-9]+/g, "dictionary://<key>")
+          .replace(/("rtxt":\[)"[A-Za-z0-9]+"/g, '$1"<text>"')
       : null,
   });
 }

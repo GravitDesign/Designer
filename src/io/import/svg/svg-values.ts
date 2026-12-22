@@ -9,9 +9,10 @@
 // and left the canvas half behind. Only the parts the scene building
 // reaches are ported. Where that code still reaches the canvas (`svg.ctx`
 // was never set), the port throws the TypeError the old code ran into.
-import { RGBColor } from "../../../engine/color/rgb-color.ts";
+import type { RGBColor } from "../../../engine/color/rgb-color.ts";
 import { Length } from "../../../engine/math/length.ts";
 import { Transform } from "../../../engine/math/transform.ts";
+import { parseSvgColor } from "./svg-color.ts";
 
 /** An attribute or style value; the importer itself also stores numbers. */
 export type PropertyValue = string | number;
@@ -28,12 +29,6 @@ export interface PropertyContext {
   readonly Definitions: Record<string, unknown>;
 }
 
-/** What a gradient or pattern element offers as a fill (see getFillStyleDefinition). */
-export interface FillDefinition {
-  createGradient?(ctx: undefined, element: unknown, opacity: SvgProperty): Promise<FillStyle>;
-  createPattern?(ctx: undefined, element: unknown, opacity: SvgProperty): Promise<FillStyle>;
-}
-
 /** A fill from a gradient or pattern element: the engine pattern and its opacity. */
 export interface FillStyle {
   color: unknown;
@@ -48,16 +43,19 @@ export function compressSpaces(text: string): string {
   return text.replace(/[\s\r\t\n]+/gm, " ");
 }
 
-/** "1, 2 3" -> [1, 2, 3] (parseFloat of every part, NaN included). */
+/**
+ * "1, 2 3" -> [1, 2, 3]. Numbers may touch ("1-2", ".5.5"); the old code
+ * only split them at spaces and commas (BUGS-FIXED.md "BUG-190 Compact
+ * transforms are misread and scale(0) is ignored"). [NaN] without any.
+ */
 export function toNumberArray(text: string | null | undefined): number[] {
-  const parts = trim(compressSpaces((text || "").replace(/,/g, " "))).split(" ");
-  return parts.map((part) => parseFloat(part));
+  const numbers = (text || "").match(/[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/gi);
+  return numbers ? numbers.map((number) => parseFloat(number)) : [NaN];
 }
 
 /** [color, alpha] of a CSS color, or null. */
 export function getColor(text: string): [RGBColor, number] | null {
-  const parsed = RGBColor.parseCSSColor(text);
-  return parsed ? [new RGBColor(parsed.slice(0, 3)), parsed[3] as number] : null;
+  return parseSvgColor(text);
 }
 
 /** canvg's svg.Point. */
@@ -279,19 +277,6 @@ export class SvgProperty {
     return this.hasValue() ? this.numValue() : fallback;
   }
 
-  /** The color with the opacity's value as its alpha (stop-opacity on stop-color). */
-  addOpacity(opacity: SvgProperty): SvgProperty {
-    let value = this.value;
-    if (null != opacity.value && "" != opacity.value && "string" == typeof this.value) {
-      const color = this.value ? RGBColor.parseCSSColor(this.value) : null;
-      if (color) {
-        value =
-          "rgba(" + color[0] + ", " + color[1] + ", " + color[2] + ", " + opacity.numValue() + ")";
-      }
-    }
-    return new SvgProperty(this.context, this.name, value);
-  }
-
   /** The element a "url(#id)" or "#id" value names, by its id. */
   getDefinition<T = unknown>(): T | undefined {
     // A number value throws here, as in the old code.
@@ -300,26 +285,6 @@ export class SvgProperty {
     if (match) id = match[1] as string;
     if (!id) id = this.value as string;
     return this.context.Definitions[id] as T | undefined;
-  }
-
-  isUrlDefinition(): boolean {
-    return 0 == (this.value as string).indexOf("url(");
-  }
-
-  /**
-   * The gradient or pattern this "url(#id)" value names, as a fill for
-   * `element`; anything else resolves to no color. The canvas context
-   * canvg passed first was never set.
-   */
-  getFillStyleDefinition(element: unknown, opacity: SvgProperty): Promise<FillStyle> {
-    const definition = this.getDefinition<FillDefinition>();
-    if (null != definition && definition.createGradient) {
-      return definition.createGradient(undefined, element, opacity);
-    }
-    if (null != definition && definition.createPattern) {
-      return definition.createPattern(undefined, element, opacity);
-    }
-    return Promise.resolve({ color: null, opacity: null });
   }
 
   getDPI(): number {
@@ -384,8 +349,6 @@ export class SvgProperty {
 /** What transforms, viewBox fitting and the elements work on: the current transform. */
 export interface SceneContext {
   transform: Transform;
-  /** The clip path an element's clip-path style made, wrapped around it after its children. */
-  clipPath?: unknown;
 }
 
 /** One function of a transform list. */
@@ -437,9 +400,9 @@ class ScaleStep implements TransformStep {
   }
 
   apply(context: SceneContext): void {
-    context.transform = context.transform.preMultiplied(
-      new Transform().scaled(this.p.x || 1, this.p.y || this.p.x || 1),
-    );
+    const x = Number.isNaN(this.p.x) ? 1 : this.p.x;
+    const y = undefined === this.p.y || Number.isNaN(this.p.y) ? x : this.p.y;
+    context.transform = context.transform.preMultiplied(new Transform(x, 0, 0, y, 0, 0));
   }
 }
 

@@ -1,0 +1,6 @@
+{
+  "bug": "BUG-188",
+  "why": "Colors like rgb(255 0 0 / 50%), hsl(120 50% 50%), #f008 and rebeccapurple are read, and the color after a missing gradient is used. The opacity of an rgb() border is 1 instead of 100.",
+  "scenarios": ["io-import-svg/roundtrip-shapes-plain-svg"],
+  "pending": []
+}

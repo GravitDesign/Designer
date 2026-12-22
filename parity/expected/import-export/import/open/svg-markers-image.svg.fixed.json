@@ -1,0 +1,329 @@
+{
+ "@": "scene",
+ "@id": "id1",
+ "$": [
+  {
+   "@": "page",
+   "@id": "id2",
+   "$": [
+    {
+     "@": "group",
+     "@id": "id3",
+     "$": [
+      {
+       "@": "path",
+       "@id": "id4",
+       "pts": [
+        [
+         "AACgQQAAoEE=",
+         "#",
+         "id5"
+        ],
+        [
+         "AADIQgAAcEI=",
+         "#",
+         "id6"
+        ],
+        [
+         "AAA0QwAAoEE=",
+         "#",
+         "id7"
+        ]
+       ],
+       "reftxt": null,
+       "refanchors": [],
+       "_layers": {
+        "@": "paintLayers",
+        "@id": "id8",
+        "$": [
+         {
+          "@": "fillPaintLayer",
+          "@id": "id9",
+          "_pt": "C#[0,0,0]",
+          "_vs": false
+         },
+         {
+          "@": "borderPaintLayer",
+          "@id": "id10",
+          "_bw": 2,
+          "_blc": "butt",
+          "_bml": 4,
+          "_pt": "C#[0,0,0]"
+         }
+        ],
+        "&": "id11"
+       },
+       "_effId": "id12"
+      },
+      {
+       "@": "path",
+       "@id": "id13",
+       "closed": true,
+       "pts": [
+        [
+         "AAAAAAAAAAA=",
+         "#",
+         "id14"
+        ],
+        [
+         "AAAgQQAAoEA=",
+         "#",
+         "id15"
+        ],
+        [
+         "AAAAAAAAIEE=",
+         "#",
+         "id16"
+        ]
+       ],
+       "reftxt": null,
+       "refanchors": [],
+       "trf": [
+        -1.0733126291998993,
+        -0.536656314599949,
+        0.536656314599949,
+        -1.0733126291998993,
+        22.68328157299975,
+        28.04984471899924
+       ],
+       "_layers": {
+        "@": "paintLayers",
+        "@id": "id17",
+        "$": [
+         {
+          "@": "fillPaintLayer",
+          "@id": "id18",
+          "_pt": "C#[204,0,0]"
+         },
+         {
+          "@": "borderPaintLayer",
+          "@id": "id19",
+          "_bw": 1.2000000000000002,
+          "_blc": "butt",
+          "_bml": 4
+         }
+        ],
+        "&": "id20"
+       },
+       "_effId": "id21"
+      },
+      {
+       "@": "ellipse",
+       "@id": "id22",
+       "reftxt": null,
+       "refanchors": [],
+       "trf": [
+        5,
+        0,
+        0,
+        5,
+        100,
+        60
+       ],
+       "_layers": {
+        "@": "paintLayers",
+        "@id": "id23",
+        "$": [
+         {
+          "@": "fillPaintLayer",
+          "@id": "id24",
+          "_pt": "C#[0,0,204]"
+         },
+         {
+          "@": "borderPaintLayer",
+          "@id": "id25",
+          "_blc": "butt",
+          "_bml": 4
+         }
+        ],
+        "&": "id26"
+       },
+       "_effId": "id27"
+      },
+      {
+       "@": "path",
+       "@id": "id28",
+       "closed": true,
+       "pts": [
+        [
+         "AAAAAAAAAAA=",
+         "#",
+         "id29"
+        ],
+        [
+         "AAAgQQAAoEA=",
+         "#",
+         "id30"
+        ],
+        [
+         "AAAAAAAAIEE=",
+         "#",
+         "id31"
+        ]
+       ],
+       "reftxt": null,
+       "refanchors": [],
+       "trf": [
+        1.073312629199899,
+        -0.5366563145999496,
+        0.5366563145999496,
+        1.073312629199899,
+        171.95015528100075,
+        17.316718427000254
+       ],
+       "_layers": {
+        "@": "paintLayers",
+        "@id": "id32",
+        "$": [
+         {
+          "@": "fillPaintLayer",
+          "@id": "id33",
+          "_pt": "C#[204,0,0]"
+         },
+         {
+          "@": "borderPaintLayer",
+          "@id": "id34",
+          "_bw": 1.2,
+          "_blc": "butt",
+          "_bml": 4
+         }
+        ],
+        "&": "id35"
+       },
+       "_effId": "id36"
+      }
+     ],
+     "_effId": "id37"
+    },
+    {
+     "@": "image",
+     "@id": "id38",
+     "url": "dictionary://id59",
+     "iw": 64,
+     "ih": 48,
+     "pw": 64,
+     "ph": 48,
+     "itrf": [
+      2,
+      0,
+      0,
+      2,
+      20,
+      90
+     ],
+     "ipfc": true,
+     "uf": true,
+     "ct": "R",
+     "sl": 0,
+     "reftxt": null,
+     "refanchors": [],
+     "trf": [
+      2,
+      0,
+      0,
+      2,
+      20,
+      90
+     ],
+     "_layers": {
+      "@": "paintLayers",
+      "@id": "id39",
+      "$": [
+       {
+        "@": "borderPaintLayer",
+        "@id": "id40",
+        "_blc": "butt",
+        "_bml": 4
+       }
+      ],
+      "&": "id41"
+     },
+     "_effId": "id42"
+    },
+    {
+     "@": "image",
+     "@id": "id43",
+     "url": "dictionary://id59",
+     "iw": 64,
+     "ih": 48,
+     "pw": 64,
+     "ph": 48,
+     "itrf": [
+      0.984807753012208,
+      0.17364817766693033,
+      -0.17364817766693033,
+      0.984807753012208,
+      173.92873096297234,
+      85.09439960974791
+     ],
+     "ipfc": true,
+     "uf": true,
+     "ct": "R",
+     "sl": 0,
+     "reftxt": null,
+     "refanchors": [],
+     "trf": [
+      0.984807753012208,
+      0.17364817766693033,
+      -0.17364817766693033,
+      0.984807753012208,
+      173.92873096297234,
+      85.09439960974791
+     ],
+     "_stop": 0.5,
+     "_layers": {
+      "@": "paintLayers",
+      "@id": "id44",
+      "$": [
+       {
+        "@": "borderPaintLayer",
+        "@id": "id45",
+        "_blc": "butt",
+        "_bml": 4
+       }
+      ],
+      "&": "id46"
+     },
+     "_effId": "id47"
+    },
+    {
+     "@": "annlst",
+     "@id": "id48",
+     "pgid": "id2",
+     "aid": "id48"
+    }
+   ],
+   "#": "id49",
+   "w": 300,
+   "h": 200,
+   "off": [],
+   "bck": "C#[255,255,255]",
+   "bop": 0,
+   "name": "Page 1"
+  }
+ ],
+ "lmd": "<time>",
+ "__ids": [
+  "id50",
+  "id51",
+  "id52",
+  "id53",
+  "id54",
+  "id55",
+  "id56",
+  "id57",
+  "id58"
+ ],
+ "dictionary": {
+  "entries": [
+   {
+    "uuid": "id59",
+    "value": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAYAAAChS3wfAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAGYktHRAD/AP8A/6C9p5MAAAAHdElNRQfqChYBBRwsfUCbAAAAJXRFWHRkYXRlOmNyZWF0ZQAyMDI2LTEwLTIyVDAxOjA1OjI4KzAwOjAwAuPpSwAAACV0RVh0ZGF0ZTptb2RpZnkAMjAyNi0xMC0yMlQwMTowNToyOCswMDowMHO+UfcAAAAodEVYdGRhdGU6dGltZXN0YW1wADIwMjYtMTAtMjJUMDE6MDU6MjgrMDA6MDAkq3AoAAABiklEQVRo3u2aPW7CQBBG31oJfYhSEXELpPTUXII+d+AO9LkENb0lbmFBlQA9kWIKTywrOH8m8edk9msoAPHmeXfMehdiYmI8JzT9Yg4JcAXcAkNgAPSBHnAAdsAGyIA1sA/woi74bAE5XAMj4K7B76XAKsBWXfi3BeRwA0worva5yYBFgMfOC8jhEhjT7Ip/lhRYBnjupAAb7vctcMzDLH9qrepZKOu++KD4ITBtCakNybVJOlC8NCcCbNi7KP5EgDU82XCUC6Do9q5SCrD7/G/c6jqd6giYqGFkAqzx/cQ/vD+X1xEwUoPIBNiqzt3cLwVQLGndJqFYz7tNgtPmVxUwUEOoBfTVEGoBPTWEWsBBDaEWsFNDqAVs1BBqAZkaQi1grYZQC9irIaQCbLsqVYPIBNjrSg0iFWB7dS6bYfWR2EINIxVgG5XuesHbx+JLNZBUgO3SztVQMgEmYQs8qMFkAkxC5kVC8t4bJqGt6SCbdvGEyFc/6PaMUI0In6fEakT8i3OCMTHOcwQ8tUxBGTSBHQAAAABJRU5ErkJggg==",
+    "references": 2
+   }
+  ]
+ },
+ "symbolDictionary": {
+  "entries": []
+ }
+}

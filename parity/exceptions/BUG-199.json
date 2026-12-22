@@ -1,0 +1,14 @@
+{
+  "bug": "BUG-199",
+  "why": "The fill layer comes before the border layer, whatever the fill is. The old app added gradient and pattern fills after it.",
+  "scenarios": [
+    "import-export/import/open/svg-paint.svg",
+    "io-import-svg/gradients-svg",
+    "io-import-svg/paint-svg",
+    "io-import-svg/patterns-svg",
+    "io-import-svg/patterns-svg-placed",
+    "io-import-svg/roundtrip-shapes-plain-svg",
+    "io-import-svg/text-layout-svg"
+  ],
+  "pending": []
+}
